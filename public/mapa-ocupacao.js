@@ -38,12 +38,23 @@
       const days = hotels[index].days;
       const excluded = name => /^(?:concorrencia|reacomodacao)\b/i.test(String(name).trim().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
       const rateNames = [...new Set(days.flatMap(day => (day.channels?.cvc?.rates || []).map(rate => rate.name)))].filter(name => !excluded(name));
-      const tariffRows = [];
+      const roomNames = [...new Set(days.flatMap(day => Object.keys(day.channels?.cvc?.physicalRooms || {})))];
+      const detailRowsCvc = [];
       for (const [source, label] of [['omnibees', 'Omnibees'], ['juniper', 'Azul / Juniper'], ['cvc', 'Inventário · CVC']]) {
         const tr = document.createElement('tr'); tr.className = source === 'omnibees' ? 'channel-row channel-first' : 'channel-row';
         const th = document.createElement('th'); th.className = 'occupancy-row-label'; th.textContent = label; tr.append(th);
         for (const day of hotels[index].days || []) {
           const td = document.createElement('td'), reading = day.channels?.[source];
+          if (source === 'cvc') {
+            if (reading?.rates?.some(rate => !excluded(rate.name))) {
+              const arrow = document.createElement('button');
+              arrow.type = 'button';
+              arrow.className = 'cvc-arrow';
+              td.append(arrow);
+            } else td.textContent = '—';
+            tr.append(td);
+            continue;
+          }
           td.textContent = displayNumber(reading?.available);
           if (Number.isSafeInteger(reading?.available)) {
             td.title = `${label} · ${day.date} · Disponíveis: ${reading.available}` + (reading.stopSales ? ` · SS em ${reading.stopSales} categoria(s); cupo original: ${reading.rawAvailable}.` : '');
@@ -56,43 +67,56 @@
         if (source === 'cvc' && rateNames.length) {
           const toggle = document.createElement('button');
           toggle.type = 'button';
+          const arrows = [...tr.querySelectorAll('.cvc-arrow')];
           const setExpanded = expanded => {
+            for (const arrow of arrows) {
+              arrow.textContent = expanded ? '↑' : '↓';
+              arrow.title = (expanded ? 'Recolher' : 'Ver') + ' tarifas e categorias da CVC · ' + hotels[index].hotel;
+              arrow.setAttribute('aria-label', arrow.title);
+              arrow.setAttribute('aria-expanded', String(expanded));
+            }
             toggle.textContent = expanded ? '−' : '+';
             toggle.setAttribute('aria-expanded', String(expanded));
-            toggle.setAttribute('aria-label', (expanded ? 'Retrair' : 'Expandir') + ' tarifários CVC de ' + hotels[index].hotel);
-            tariffRows.forEach(row => { row.hidden = !expanded; });
+            toggle.setAttribute('aria-label', (expanded ? 'Retrair' : 'Expandir') + ' categorias e tarifários CVC de ' + hotels[index].hotel);
+            detailRowsCvc.forEach(row => { row.hidden = !expanded; });
           };
           setExpanded(false);
           toggle.addEventListener('click', () => setExpanded(toggle.getAttribute('aria-expanded') === 'false'));
+          arrows.forEach(arrow => arrow.addEventListener('click', () => toggle.click()));
           th.prepend(toggle, ' ');
         }
         article.querySelector('tbody').append(tr);
       }
       for (const name of rateNames) {
-        const row = document.createElement('tr');
-        row.className = 'channel-row';
-        const label = document.createElement('th');
-        label.className = 'occupancy-row-label';
-        label.scope = 'row';
-        row.hidden = true;
-        tariffRows.push(row);
-        label.textContent = name;
-        label.title = 'Tarifário CVC · ' + name;
-        row.append(label);
-        for (const day of days) {
-          const rate = day.channels?.cvc?.rates?.find(item => item.name === name);
-          const cell = document.createElement('td');
-          cell.textContent = displayNumber(rate?.available);
-          cell.title = name + ' · ' + day.date + ' · Allotment cadastrado na CVC';
-          if (rate) {
-            const low = rate.minimumStay;
-            const high = rate.minimumStayHigh;
-            cell.title += ' · Mín. diárias: ' + displayNumber(low);
-            if (low != null && high > low) cell.title += '–' + displayNumber(high);
+        const tariffDays = days.map(day => day.channels?.cvc?.rates?.find(rate => rate.name === name));
+        const categories = roomNames.filter(room => tariffDays.some(rate => Object.hasOwn(rate?.rooms || {}, room)));
+        const tbody = article.querySelector('tbody');
+        const headingRow = tbody.insertRow();
+        headingRow.hidden = true;
+        headingRow.className = 'cvc-rate-heading';
+        const heading = document.createElement('th');
+        heading.className = 'occupancy-row-label';
+        heading.textContent = name;
+        headingRow.append(heading);
+        headingRow.insertCell().colSpan = days.length;
+        detailRowsCvc.push(headingRow);
+        for (const category of categories) {
+          const row = tbody.insertRow();
+          row.hidden = true;
+          row.className = 'channel-row cvc-rate-room';
+          const label = document.createElement('th');
+          label.className = 'occupancy-row-label';
+          label.scope = 'row';
+          label.textContent = category;
+          row.append(label);
+          for (const [i, rate] of tariffDays.entries()) {
+            const value = rate?.rooms?.[category];
+            const td = row.insertCell();
+            td.textContent = displayNumber(value);
+            td.title = [name, category, days[i].date, value == null ? 'Sem valor na consulta' : value + ' aptos carregados'].join(' · ');
           }
-          row.append(cell);
+          detailRowsCvc.push(row);
         }
-        article.querySelector('tbody').append(row);
       }
       for (const [source, label] of [['omnibees', 'Omnibees'], ['juniper', 'Azul / Juniper'], ['cvc', 'CVC']]) {
         const row = document.createElement('tr');
@@ -124,7 +148,13 @@
     });
   }
 
+  function todayInBrasilia() {
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+    const local = Object.fromEntries(parts.map(part => [part.type, part.value]));
+    return [local.year, local.month, local.day].join('-');
+  }
   async function load() {
+    if (!start.value) start.value = todayInBrasilia();
     error.hidden = true; loading.hidden = false; content.hidden = true;
     try {
       const response = await fetch(`/api/dashboard/mapa-ocupacao?${new URLSearchParams(new FormData(form))}`, { credentials: "same-origin", headers: { Accept: "application/json" } });
@@ -134,7 +164,7 @@
       hotel.innerHTML = '<option value="">Todos os hotéis</option>' + (payload.filters?.hotels || []).map((value) => `<option value="${safe(value)}">${safe(value)}</option>`).join("");
       hotel.value = payload.selected?.hotel || "";
       if (!start.value) start.value = payload.period?.start || "";
-      if (!end.value) end.value = payload.period?.end || "";
+      if (!end.value) end.value = [payload.period?.end || "", start.value].sort().at(-1);
       const updatedAt = payload.updatedAt ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(payload.updatedAt)) : "não informada";
       byId("dataStamp").textContent = `Última atualização da ocupação no KPI: ${updatedAt}. “—” indica dado sem captura.`;
       const stamps = (payload.channelCaptures || []).map(c => `${({ omnibees: 'Omnibees', juniper: 'Azul / Juniper', cvc: 'CVC' })[c.source]}: ${new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' }).format(new Date(c.capturedAt))}`);

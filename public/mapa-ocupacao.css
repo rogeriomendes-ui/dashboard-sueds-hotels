@@ -32,3 +32,5 @@ input, select { width: 100%; padding: 7px 9px; font-size: 13px; }
 .occupancy-detail[data-metric="occupied"] { --detail-bg: #faeddf; }
 .occupancy-detail[data-metric="available"] { --detail-bg: #e5f3e9; }
 .occupancy-table .occupancy-detail > :is(th, td) { background-color: var(--detail-bg); }
+
+.occupancy-table .cvc-rate-heading th,.occupancy-table .cvc-rate-heading td{background:#d8e7ee;color:#193b4a;font-weight:bold}.occupancy-table .cvc-rate-room th{padding-left:20px;font-weight:500} .cvc-arrow{width:100%;background:transparent;border:0;color:#174a60;cursor:pointer;font:bold 16px system-ui}.cvc-arrow:hover,.cvc-arrow:focus-visible{background:#cfe3ee}
