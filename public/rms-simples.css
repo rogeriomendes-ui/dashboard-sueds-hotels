@@ -26,7 +26,7 @@
 #nights.simple-grid .simple-reason:not(.simple-prices){min-width:14ch}
 #nights.simple-grid td:has(.channel-status){width:1%;min-width:8ch}
 
-#nights.simple-grid .night-lock{display:flex;align-items:center;gap:3px;font-size:.78em;font-weight:400;white-space:nowrap}
+#nights.simple-grid .night-lock{display:flex;align-items:center;margin-top:6px;gap:3px;font-size:.78em;font-weight:400;white-space:nowrap}
 #nights.simple-grid .night-lock::after{content:'Não flutuar'}
 #nights.simple-grid .night-lock input{width:auto;margin:0}
 #nights.simple-grid .with-rate-edit{grid-template-columns:max-content max-content max-content;column-gap:4px}
