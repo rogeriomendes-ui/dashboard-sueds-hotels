@@ -43,7 +43,7 @@ test('persistência usa registros independentes e lê todas as páginas sem sobr
     let writes = 0, reads = 0;
     global.fetch = async (url, options) => {
       if (options.method === 'POST') { const stored = JSON.parse(options.body); assert.equal(stored.source, 'integration_status_found_v1'); assert.equal(stored.payload.note, note.note); assert.equal(stored.period_date, undefined); writes++; return { ok: true, json: async () => [{ payload: stored.payload }] }; }
-      reads++; assert.match(url, /source=eq.integration_status_found_v1/);
+      reads++; assert.equal(new URL(url).searchParams.get('source'), 'in.(integration_status_found_v1,integration_status_cancelled_v1)');
       return { ok: true, json: async () => reads === 1 ? Array.from({ length: 500 }, (_, i) => ({ payload: { ...note, code: String(i) } })) : [{ payload: { ...note, code: 'extra' } }, { payload: { ...note, code: '0', note: 'antiga' } }] };
     };
     await Promise.all([saveFound(note), saveFound(note)]);

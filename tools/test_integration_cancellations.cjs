@@ -32,3 +32,32 @@ test('marcação Achei anterior não oculta nem resolve um cancelamento pendente
   assert.equal(result.details[0].manualResolution, undefined);
   assert.equal(report(snapshot(), { situation: 'manual_found', to: '2026-10-22' }, { now, found }).details.length, 0);
 });
+
+test('cancelamento manual registra o responsável e retira só a reserva marcada das pendências', async () => {
+  const data = snapshot();
+  data.channels[0].records.push({ ...row });
+  const found = [];
+  const handler = require('../api/portal/integration-status').createHandler({
+    profile: async () => ({ id: 'u1', name: 'Conferente', environments: ['status_integracoes'] }),
+    load: async () => data, saveFound: async record => found.push(record)
+  });
+  const req = { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: { source: 'cvc', hotel: row.hotel, code: row.code, action: 'manual_cancelled' } };
+  const res = { setHeader() {}, end() {} };
+  await handler(req, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(found[0].userId, 'u1');
+  assert.ok(Date.parse(found[0].at));
+  const pending = report(structuredClone(data), { situation: 'cancellation_pending' }, { now, found });
+  assert.deepEqual(pending.details.map(r => r.source), ['omnibees']);
+  assert.equal(pending.summary.cancellation_pending, 1);
+  assert.equal(pending.summary.confirmed, 0);
+  const history = report(data, { situation: 'all', source: 'cvc' }, { now, found });
+  assert.equal(history.details[0].situation, 'manual_cancelled');
+  assert.equal(history.details[0].manualResolution.userName, 'Conferente');
+  data.channels[1].records = [{ ...row, situation: 'missing' }];
+  await handler(req, res);
+  assert.equal(res.statusCode, 409);
+  assert.equal(found.length, 1);
+  assert.equal(report(data, { situation: 'missing' }, { now, found }).totalDetails, 1);
+});

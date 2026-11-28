@@ -37,11 +37,15 @@ function handler({ profile = getPortalProfile, load = loadSnapshot, loadFound: r
         const headers = req.headers || {};
         if (!String(headers['content-type'] || '').startsWith('application/json') || headers.origin && new URL(headers.origin).host !== headers.host) return json(res, 403, { error: 'Origem da solicitação inválida.' });
         const body = await readNote(req);
-        if (typeof body.note !== 'string' || !body.note.trim() || body.note.trim().length > 2000 || !SOURCES[body.source] || typeof body.hotel !== 'string' || typeof body.code !== 'string') return json(res, 400, { error: 'Informe a reserva e uma explicação de até 2.000 caracteres.' });
+        const cancelled = body.action === 'manual_cancelled';
+        if (body.action !== undefined && !cancelled) return json(res, 400, { error: 'Ação inválida.' });
+        const note = cancelled ? 'Cancelei manual no KPI' : body.note;
+        if (typeof note !== 'string' || !note.trim() || note.trim().length > 2000 || !SOURCES[body.source] || typeof body.hotel !== 'string' || typeof body.code !== 'string') return json(res, 400, { error: 'Informe a reserva e uma explicação de até 2.000 caracteres.' });
         const snapshot = await load();
         const row = snapshot?.channels.find(c => c.source === body.source)?.records.find(r => keyOf(body.source, r.hotel, r.code) === keyOf(body.source, body.hotel, body.code));
-        if (!row || row.situation !== 'missing') return json(res, 409, { error: 'A reserva não está mais na lista de não localizadas. Atualize a consulta.' });
-        const record = { version: 1, source: body.source, hotel: row.hotel, code: row.code, note: body.note.trim(), at: new Date().toISOString(), userId: user.id, userName: user.name || 'Usuário' };
+        if (cancelled && row?.situation !== 'cancellation_pending') return json(res, 409, { error: 'A reserva não está mais pendente de cancelamento. Atualize a consulta.' });
+        if (!cancelled && row?.situation !== 'missing') return json(res, 409, { error: 'A reserva não está mais na lista de não localizadas. Atualize a consulta.' });
+        const record = { version: 1, source: body.source, hotel: row.hotel, code: row.code, note: note.trim(), ...(cancelled && { action: 'manual_cancelled' }), at: new Date().toISOString(), userId: user.id, userName: user.name || 'Usuário' };
         if (!record.userId) throw new Error('Usuário inválido.');
         await writeFound(record);
         return json(res, 200, { saved: true });

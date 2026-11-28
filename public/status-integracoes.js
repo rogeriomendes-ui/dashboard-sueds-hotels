@@ -4,7 +4,7 @@
   const date = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d.split('-').reverse().join('/') : d || '—';
   const time = d => d ? new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : 'Sem captura';
   const el = (tag, text, className) => { const n = document.createElement(tag); n.textContent = text; if (className) n.className = className; return n; };
-  const labels = { cancellation_pending: 'Cancelada no canal e ativa no KPI', missing: 'Não localizada', matched: 'Localizada', uncovered: 'Sem cobertura KPI', review: 'Revisar status na origem' };
+  const labels = { manual_cancelled: 'Cancelamento manual registrado no KPI', cancellation_pending: 'Cancelada no canal e ativa no KPI', missing: 'Não localizada', matched: 'Localizada', uncovered: 'Sem cobertura KPI', review: 'Revisar status na origem' };
   let page = 1, last = null, request = 0, foundRow = null, savingFound = false;
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
   const yesterday = new Date(today + 'T12:00:00Z'); yesterday.setUTCDate(yesterday.getUTCDate() - 1);
@@ -64,7 +64,30 @@
         const cells = [[r.sourceName, r.hotel], [r.code, [r.status, r.lineStatus].filter(Boolean).join(' / ')], [r.guest], [date(r.saleDate)], [date(r.checkin), date(r.checkout)], [r.numberMismatch ? 'Encontrada por nome e datas · número diferente' : labels[r.situation], r.matches.map(m => `${m.code}${m.locator ? ' · Localizador: ' + m.locator : ''} · ${m.status}`).join('; ')]];
         for (const values of cells) { const td = el('td', values[0]); if (values[1]) td.append(el('small', values[1])); tr.append(td); }
         const action = document.createElement('td');
-        if (r.manualResolution) {
+        if (r.situation === 'manual_cancelled') {
+          tr.lastChild.append(el('small', `${r.manualResolution.userName} · ${time(r.manualResolution.at)}`));
+        } else if (r.situation === 'cancellation_pending') {
+          const button = el('button', 'Cancelei manual no KPI', 'button button-quiet');
+          button.type = 'button';
+          button.addEventListener('click', async () => {
+            button.disabled = true;
+            try {
+              const response = await fetch('/api/portal/integration-status', {
+                method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ source: r.source, hotel: r.hotel, code: r.code, action: 'manual_cancelled' })
+              });
+              const data = await response.json();
+              if (!response.ok || !data.saved) throw new Error(data.error || 'Falha ao registrar o cancelamento.');
+              if (page > 1 && last?.details.length === 1) page--;
+              await load();
+            } catch (error) {
+              $('message').textContent = error.message;
+              $('message').className = 'notice notice-error';
+              button.disabled = false;
+            }
+          });
+          action.append(button);
+        } else if (r.manualResolution) {
           tr.lastChild.append(el('small', 'Achei: ' + r.manualResolution.note), el('small', `${r.manualResolution.userName} · ${time(r.manualResolution.at)}`));
           action.textContent = 'Achei ✓';
         } else if (r.situation === 'missing') {
