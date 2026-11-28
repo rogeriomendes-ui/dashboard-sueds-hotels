@@ -25,3 +25,12 @@
 #nights.simple-grid :is(th,td):nth-child(3){min-width:8ch;text-align:center;white-space:normal}
 #nights.simple-grid .simple-reason:not(.simple-prices){min-width:14ch}
 #nights.simple-grid td:has(.channel-status){width:1%;min-width:8ch}
+
+#nights.simple-grid .night-lock{display:flex;align-items:center;gap:3px;font-size:.78em;font-weight:400;white-space:nowrap}
+#nights.simple-grid .night-lock::after{content:'Não flutuar'}
+#nights.simple-grid .night-lock input{width:auto;margin:0}
+#nights.simple-grid .with-rate-edit{grid-template-columns:max-content max-content max-content;column-gap:4px}
+#nights.simple-grid .rate-pencil{background:transparent;border:0;color:#155c61;padding:1px 4px;font:inherit}
+#rmsRateForm{display:grid;gap:.65rem;max-width:28rem}
+#rmsRateForm h3,#rmsRateForm p{margin:0}
+#rmsRateForm p:empty{display:none}

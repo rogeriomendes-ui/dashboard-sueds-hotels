@@ -213,8 +213,10 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
     const roomKeys=trancoso?Object.keys(vigenteWeb||{}):rooms;
     // Compare WEB prices before channel derivation and before today's offer.
     const previous = previousTariffs?.['WEB '+meal];
+    const bidirectional=data.policies?.find(p=>p.hotel_id===hotel.id)?.flutuar_para_baixo===true;
     if (!trancoso && previous) {
-      const held = roomKeys.filter(room => previous.current?.[room] > 0 &&
+      const held = roomKeys.filter(room => (!bidirectional || (typeof band==='string'?band:band?.[room])==='Manter') &&
+        previous.current?.[room] > 0 &&
         vigenteWeb?.[room] > 0 && previous.current[room] > vigenteWeb[room]);
       if (held.length) {
         vigenteWeb = {...vigenteWeb};
@@ -241,7 +243,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
       }));
     }
     const discount=offer?.desconto??0;
-    const result={current:channelPrices(vigenteWeb,0),
+    const result={discount,current:channelPrices(vigenteWeb,0),
       proposed:channelPrices(vigenteWeb,discount),offer:offer?(Array.from(offer.nome.matchAll(/(\d+(?:[.,]\d+)?)\s*%/g)).some(m=>Number(m[1].replace(',','.'))===offer.desconto)?offer.nome:offer.nome+' · '+offer.desconto+'%'):'Sem oferta elegível',
       levelLabel,band,
       reason,at:rates?.at};
@@ -383,7 +385,44 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
       const tabs=el('simpleGroups');tabs.replaceChildren();
       for(const label of [...groups,'Todos os grupos']) {const button=document.createElement('button');button.type='button';button.textContent=label;button.onclick=()=>{group=label;draw();};tabs.append(button);}
       const format=n=>Number.isFinite(n)?n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';
-      function renderPrices(cell,values,formatter=format){
+      async function saveNight(day,change){
+        const result=await request('ajustar_noite',{hotel_id:hotel.id,date:day.date,
+          publication:published.publication,revision:day.management?.revision??0,...change});
+        Object.assign(day,result);
+        if(isCurrent())draw();
+      }
+      function editRate(day,g,room,label){
+        const modal=el('rmsRateEdit'),input=el('rmsRateValue'),form=el('rmsRateForm');
+        const auto=el('rmsRateAuto'),cancel=el('rmsRateCancel'),status=el('rmsRateMessage');
+        const edit=day.management?.edits?.[g]?.[room];
+        el('rmsRateContext').textContent=[hotel.name,day.date.split('-').reverse().join('/'),g,label].join(' · ');
+        const stamp=edit&&new Date(edit.at).toLocaleString('pt-BR',{timeZone:'America/Bahia'});
+        el('rmsRateAudit').textContent=edit?'Última edição por '+edit.who+' em '+stamp+' (Bahia).':'';
+        input.value=day.tariffs[g].current[room].toFixed(2).replace('.',',');
+        status.textContent='';auto.hidden=!edit;cancel.onclick=()=>modal.close();
+        let busy=false;
+        modal.oncancel=e=>{if(busy)e.preventDefault();};
+        async function commit(change){
+          if(busy||!isCurrent())return;
+          busy=true;for(const b of form.querySelectorAll('button,input'))b.disabled=true;
+          try{await saveNight(day,{group:g,room,...change});modal.close();}
+          catch(e){status.textContent=e.message;}
+          finally{busy=false;for(const b of form.querySelectorAll('button,input'))b.disabled=false;}
+        }
+        form.onsubmit=e=>{
+          e.preventDefault();
+          const v=input.value.trim();
+          if(!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(v)){
+            status.textContent='Informe o preço em reais, por exemplo 1.253,50.';return;
+          }
+          const cents=Math.round(Number(v.replaceAll('.','').replace(',','.'))*100);
+          if(!(cents>0&&cents<1e10)){status.textContent='Informe uma tarifa positiva válida.';return;}
+          commit({action:'price',cents});
+        };
+        auto.onclick=()=>commit({action:'auto'});
+        modal.showModal();input.focus();input.select();
+      }
+      function renderPrices(cell,values,formatter=format,editable){
         cell.classList.add('simple-prices');
         let keys=rooms;
         if(hotel.code==='TRANCOSO') keys=Object.keys(values);
@@ -399,6 +438,18 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
           label.textContent=({standard:'STD',luxo:'Luxo',suite:'Suíte'})[key] || key;
           price.textContent=formatter(values[key]);
           prices.append(label,price);
+          if(editable){
+            prices.classList.add('with-rate-edit');
+            const action=document.createElement('span');
+            if(values[key]>0){
+              const button=document.createElement('button');button.type='button';button.className='rate-pencil';
+              button.textContent='✎';button.title='Editar '+editable.group+' · '+label.textContent+' · '+editable.day.date;
+              button.setAttribute('aria-label',button.title);
+              button.onclick=()=>editRate(editable.day,editable.group,key,label.textContent);
+              action.append(button);
+            }
+            prices.append(action);
+          }
         });
         cell.append(prices);
       }
@@ -509,7 +560,19 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
         const body=table.createTBody();
         for(const day of days){
           const tr=body.insertRow();
-          tr.insertCell().textContent=day.date.split('-').reverse().join('/');
+          const dateCell=tr.insertCell(),dateLabel=day.date.split('-').reverse().join('/');
+          dateCell.textContent=dateLabel;
+          if(published?.tariffHorizon){
+            const label=document.createElement('label'),box=document.createElement('input');
+            label.className='night-lock';box.type='checkbox';box.checked=!!day.management?.locked;
+            box.disabled=!published.canManage;box.setAttribute('aria-label','Não flutuar em '+dateLabel);
+            box.onchange=async()=>{
+              const locked=box.checked;box.disabled=true;
+              try{await saveNight(day,{action:'lock',locked});}
+              catch(e){box.checked=!locked;box.disabled=false;el('ratesStatus').textContent=e.message;}
+            };
+            label.append(box);dateCell.append(label);
+          }
           const sitePrices=new Map();
           const webPrices=new Map();
           let nightPrices;
@@ -523,7 +586,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
               const web=g.replace('NET ','WEB ');
               if(!webPrices.has(web))webPrices.set(web,simulated(day,web)?.proposed || {});
             }
-            renderPrices(tr.insertCell(),n.current);
+            renderPrices(tr.insertCell(),n.current,format,published?.canManage?{day,group:g}:null);
             if(g===chosen[0] && occupancyByRoom){
               renderPrices(tr.insertCell(), occupancyByRoom, rate=>Number.isFinite(rate)?Math.round(rate)+'%':'—');
             } else if(g===chosen[0]){

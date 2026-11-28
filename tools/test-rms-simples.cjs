@@ -275,3 +275,17 @@ test('lote Omnibees compara somente WEB regular, inclusive mudanças exclusivas 
   assert.equal(changes(prior,make(105,10000,90,75),day.date)[0].group,'WEB Café');
   assert.equal(changes(prior,make(105,10000,90,75),'2028-01-01').length,0);
 });
+
+test('sentido da flutuação por hotel: padrão retém, bidirecional reduz e volta a subir',()=>{
+  const data=fixture(),previous={'WEB Café':simple.night(data,hotel,kpiDay(65),'WEB Café')};
+  data.policies=[{hotel_id:'outro',flutuar_para_baixo:true}];
+  assert.equal(simple.night(data,hotel,kpiDay(40),'WEB Café',previous).current.standard,1150);
+  data.policies.push({hotel_id:hotel.id,flutuar_para_baixo:true});
+  const low=simple.night(data,hotel,kpiDay(40),'WEB Café',previous);
+  assert.equal(low.current.standard,1000);
+  const site=simple.night(data,hotel,kpiDay(40),'SITE Café',previous);
+  assert.equal(site.current.standard,750);assert.equal(site.proposed.standard,450);
+  assert.equal(simple.night(data,hotel,kpiDay(90),'WEB Café',{'WEB Café':low}).current.standard,1300);
+  data.policies[1].flutuar_para_baixo=false;
+  assert.equal(simple.night(data,hotel,kpiDay(40),'WEB Café',previous).current.standard,1150);
+});

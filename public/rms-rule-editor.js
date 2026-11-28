@@ -9,6 +9,25 @@ const RmsRuleEditor=(()=>{
   async function show(data,hotel,reload){
     const token=++version,host=el('ruleSets');host.hidden=false;
     el('ruleDialog').close();el('ruleMessage').textContent='';
+    const direction=el('ruleDirection'),notice=el('ruleDirectionStatus');
+    const choices=Array.from(direction.querySelectorAll('input'));
+    const policy=()=>data.policies.find(p=>p.hotel_id===hotel.id);
+    const syncDirection=()=>choices.forEach(c=>{c.checked=(c.value==='both')===(policy()?.flutuar_para_baixo===true);});
+    syncDirection();notice.textContent='';
+    direction.disabled=!data.manageableHotels?.includes(hotel.id);
+    direction.onchange=async event=>{
+      const both=event.target.value==='both';
+      direction.disabled=true;notice.textContent='Salvando…';
+      try{
+        const response=await fetch('/api/portal/rms',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({tipo:'sentido_flutuacao',hotel_id:hotel.id,flutuar_para_baixo:both})});
+        const saved=await response.json();
+        if(!response.ok)throw Error(saved.error||'Falha ao salvar a configuração.');
+        if(policy())Object.assign(policy(),saved);else data.policies.push(saved);
+        if(token===version)notice.textContent='Escolha salva. Vale a partir do próximo recálculo do RMS Simples.';
+      }catch(error){if(token===version)notice.textContent=error.message;}
+      finally{if(token===version){syncDirection();direction.disabled=false;}}
+    };
     const catalog=hotel.code==='PLAZA'?data.catalog:null;
     const groups=RmsRules.groups(data.periods,catalog,hotel.id);
     let baseNames=[],mode='active';

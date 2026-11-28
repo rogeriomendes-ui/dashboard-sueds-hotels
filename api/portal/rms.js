@@ -15,11 +15,26 @@ module.exports = async function rms(req, res) {
     const profile = await getProfileFromClient(client);
     if (!profile) return json(res,401,{error:"Login necessário."});
     if (!profile.rms) return json(res,403,{error:"Acesso restrito."});
+    if(req.method==="POST" && req.body?.tipo==="sentido_flutuacao"){
+      const {hotel_id,flutuar_para_baixo}=req.body;
+      if(!/^application\/json\b/i.test(req.headers["content-type"]||"") || typeof flutuar_para_baixo!=="boolean" ||
+          typeof hotel_id!=="string" || !/^[a-f0-9-]{36}$/i.test(hotel_id))return json(res,400,{error:"Configuração inválida."});
+      const hotel=await client.from("hotels").select("code").eq("id",hotel_id).eq("status","active").is("deleted_at",null).maybeSingle().throwOnError();
+      if(!hotel.data || !require("../../lib/rms-ajustes-noite").canManage(profile,hotel.data.code))
+        return json(res,403,{error:"Edição restrita ao gestor do hotel."});
+      const saved=await client.from("rms_politicas").upsert({hotel_id,flutuar_para_baixo},{onConflict:"hotel_id"})
+        .select("hotel_id,flutuar_para_baixo").single().throwOnError();
+      return json(res,200,saved.data);
+    }
+    if(req.method==="POST" && req.body?.tipo==="ajustar_noite"){
+      if(!/^application\/json\b/i.test(req.headers["content-type"]||""))return json(res,415,{error:"Envie JSON."});
+      return await require("../../lib/rms-publicacao").adjust(req.body,profile,res);
+    }
     if(req.method==="POST" && req.body?.tipo==="omnibees_alteracoes_web"){
       return await require("../../lib/rms-publicacao").changes(req.body.hotel_id,res,req.body.baseline);
     }
     if(req.method==="POST" && req.body?.tipo==="simulacao_publicada"){
-      return await require("../../lib/rms-publicacao").serve(req.body.hotel_id,res);
+      return await require("../../lib/rms-publicacao").serve(req.body.hotel_id,res,profile);
     }
     return await processRms(client,profile,req,res);
   } catch {
@@ -240,7 +255,7 @@ async function processRms(client,profile,req,res) {
     }
     const floors = await client.from("rms_pisos").select("hotel_id,inicio,fim,valor,incluido_em,incluido_por,gravado_em,gravado_por").order("inicio");
     if (floors.error) throw floors.error;
-    const policies=await client.from("rms_politicas").select("hotel_id,modelo,piso,pct50,pct60,pct70,pct80,pct90,gravado_em,gravado_por");
+    const policies=await client.from("rms_politicas").select("hotel_id,modelo,flutuar_para_baixo,piso,pct50,pct60,pct70,pct80,pct90,gravado_em,gravado_por");
     if (policies.error) throw policies.error;
     if (catalog) {
       catalog.edits={};
@@ -252,7 +267,7 @@ async function processRms(client,profile,req,res) {
         if(page.data.length<500) break;
       }
     }
-    return json(res,200,{cloudSnapshots:true,auditoria89:plaza ? JSON.parse(process.env.RMS_PLAZA_AUDITORIA_89 || "[]") : [],beeHistory:JSON.parse(process.env.RMS_BEEPRICE_HISTORICO || "[]"),catalog,analysis,rates,today,hotels:hotels.data,floors:floors.data,policies:policies.data,competitors:configs,periods:periods.data,bloqueios:blocks});
+    return json(res,200,{cloudSnapshots:true,auditoria89:plaza ? JSON.parse(process.env.RMS_PLAZA_AUDITORIA_89 || "[]") : [],beeHistory:JSON.parse(process.env.RMS_BEEPRICE_HISTORICO || "[]"),catalog,analysis,rates,today,manageableHotels:hotels.data.filter(h=>require("../../lib/rms-ajustes-noite").canManage(profile,h.code)).map(h=>h.id),hotels:hotels.data,floors:floors.data,policies:policies.data,competitors:configs,periods:periods.data,bloqueios:blocks});
   } catch {
     return json(res,500,{error:"Falha ao consultar ou salvar dados do RMS."});
   }
