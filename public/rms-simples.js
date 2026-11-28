@@ -310,32 +310,44 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
       el('updateOmnibees').onclick=async()=>{
         const dialog=el('omnibeesTest'),next=el('omniNext'),msg=el('omniHelp');
         const options=el('omniDateOptions'),dates=el('omniDates');
-        options.replaceChildren();dates.hidden=true;
-        delete dialog.dataset.lote;
-        next.disabled=true;
+        const baseline=el('omniBaseline');
+        baseline.replaceChildren();baseline.disabled=true;
         el('omniHotel').textContent='Hotel selecionado: '+hotel.name;
-        msg.textContent='Consultando as alterações WEB na última publicação do RMS…';
         dialog.showModal();
-        try{
+        async function load(selected){
+          options.replaceChildren();dates.hidden=true;
+          delete dialog.dataset.lote;
+          next.disabled=true;baseline.disabled=true;
+          msg.textContent='Comparando as tarifas WEB publicadas…';
           const read=async tipo=>{
-            const res=await fetch('/api/portal/rms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tipo,hotel_id:hotel.id})});
+            const res=await fetch('/api/portal/rms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tipo,hotel_id:hotel.id,baseline:selected})});
             const value=await res.json();
             if(!res.ok)throw Error(value.error||'Falha ao consultar as alterações.');
             return value;
           };
-          const {items}=await read('omnibees_alteracoes_web');
-          if(!isCurrent()||!dialog.open)return;
+          try{
+          const {items,baselines,selected:active}=await read('omnibees_alteracoes_web');
+          if(!isCurrent()||!dialog.open||dialog.onclose!==close)return;
+          baseline.replaceChildren();
+          for(const [i,name] of baselines.entries()){
+            const iso=name.slice(0,23).replace(/T(\d\d)-(\d\d)-(\d\d)/,'T$1:$2:$3')+'Z';
+            const stamp=new Date(iso).toLocaleString('pt-BR',{timeZone:'America/Bahia'});
+            const beforeTest=baselines[i-1]?.includes('.teste-') && !name.includes('.teste-');
+            const label=beforeTest?'Antes do ajuste de teste · ':name.includes('.teste-')?'Após o ajuste de teste · ':i===0?'Publicação anterior · ':'';
+            baseline.append(new Option(label+stamp,name));
+          }
+          baseline.value=active;
           let inputs=data;
           if(hotel.code!=='PLAZA' && items.some(i=>!i.adults))
             inputs={...data,hotelBases:indexBases(await read('bases_consultar'))};
-          if(!isCurrent()||!dialog.open)return;
+          if(!isCurrent()||!dialog.open||dialog.onclose!==close)return;
           const nights=[...new Set(items.map(i=>i.date))].sort();
           function updateSelection(){
             delete dialog.dataset.lote;
             next.disabled=true;
             const selected=new Set(Array.from(options.querySelectorAll('input:checked'),input=>input.value));
             if(!selected.size){
-              msg.textContent=nights.length?'Selecione pelo menos uma noite.':'Nenhuma tarifa WEB alterada na última publicação.';
+              msg.textContent=nights.length?'Selecione pelo menos uma noite.':'Nenhuma alteração WEB em relação à publicação escolhida.';
               return;
             }
             try{
@@ -360,7 +372,13 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
           options.onchange=updateSelection;
           updateSelection();
           next.onclick=()=>{msg.textContent='Abrindo a extensão Tarifas Sueds. Se ela não abrir, instale a versão atualizada e recarregue o painel.';};
-        }catch(error){msg.textContent=error.message;}
+          }catch(error){if(dialog.onclose===close)msg.textContent=error.message;}
+          finally{if(dialog.onclose===close)baseline.disabled=!baseline.options.length;}
+        }
+        function close(){dialog.onclose=null;}
+        dialog.onclose=close;
+        baseline.onchange=()=>load(baseline.value);
+        await load();
       };
       const tabs=el('simpleGroups');tabs.replaceChildren();
       for(const label of [...groups,'Todos os grupos']) {const button=document.createElement('button');button.type='button';button.textContent=label;button.onclick=()=>{group=label;draw();};tabs.append(button);}
