@@ -27,7 +27,9 @@ const RmsOfertas=(()=>{
     card.hidden=false;
     list.replaceChildren();
     status.textContent='';
-    let loaded=false,loading=false;
+    let loaded=false,latestLoad=0;
+    const showInactive=el('offerShowInactive');showInactive.checked=false;
+    showInactive.onchange=()=>{loaded=false;load();};
 
     async function request(tipo,extra={}){
       const response=await fetch('/api/portal/rms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tipo,hotel_id:hotel.id,...extra})});
@@ -36,8 +38,13 @@ const RmsOfertas=(()=>{
       return data;
     }
 
+    el('offerAdd').onclick=()=>edit(null);
     function edit(row){
-      const draft=structuredClone(row.detalhes);
+      el('offerDialogTitle').textContent=row?'Editar oferta':'Adicionar oferta';
+      const key=row?null:crypto.randomUUID();
+      const draft=row?structuredClone(row.detalhes):{
+        nome:'',tipo:'Desconto',editavel_por:'Hotel',reserva:null,estadia:null,tarifarios:[]
+      };
       form.replaceChildren();
       function field(parent,label,input){
         const item=node('label',label);
@@ -118,8 +125,9 @@ const RmsOfertas=(()=>{
         if(dias.length)draft.dias_estadia=dias;
         else if('dias_estadia' in draft)draft.dias_estadia=null;
         try{
-          await request('oferta_salvar',{id:row.id,gravado_em:row.gravado_em,detalhes:draft});
-          if(current===version){dialog.close();loaded=false;await load();}
+          if(row)await request('oferta_salvar',{id:row.id,gravado_em:row.gravado_em,detalhes:draft});
+          else await request('oferta_criar',{chave:key,detalhes:draft});
+          if(current===version){dialog.close();loaded=false;await load();if(!row&&loaded)status.textContent='Oferta cadastrada no Portal.';}
         }catch(error){message.textContent=error.message;}finally{save.disabled=false;}
       };
       dialog.showModal();
@@ -143,6 +151,7 @@ const RmsOfertas=(()=>{
           expanded.hidden=!expanded.hidden;
           toggle.setAttribute('aria-expanded',String(!expanded.hidden));
         });
+        if(row.ativa===false)toggle.append(document.createTextNode(' (inativa)'));
         toggle.className='offer-toggle';toggle.setAttribute('aria-expanded','false');
         tr.insertCell().append(toggle);
         for(const [title,values] of [
@@ -170,22 +179,32 @@ const RmsOfertas=(()=>{
           try{await request('oferta_excluir',{id:row.id,gravado_em:row.gravado_em});if(current===version){loaded=false;await load();}}
           catch(error){if(current===version)status.textContent=error.message;}finally{remove.disabled=false;}
         });
-        tools.append(action('✎','Editar '+offer.nome,()=>edit(row)),remove);
+        const verb=row.ativa===false?'Reativar':'Inativar';
+        const changeStatus=action(verb,verb+' '+offer.nome,async()=>{
+          if(!window.confirm(verb+' a oferta “'+offer.nome+'” no Portal Sueds?'))return;
+          changeStatus.disabled=true;
+          try{
+            await request(row.ativa===false?'oferta_reativar':'oferta_inativar',{id:row.id,gravado_em:row.gravado_em});
+            if(current===version){loaded=false;await load();}
+          }catch(error){if(current===version)status.textContent=error.message;}
+          finally{changeStatus.disabled=false;}
+        });
+        tools.append(action('✎','Editar '+offer.nome,()=>edit(row)),changeStatus,remove);
         tr.insertCell().append(tools);
       }
       list.append(table);
     }
 
     async function load(){
-      if(!disclosure.open||loading||loaded)return;
-      loading=true;status.textContent='Carregando ofertas…';
+      if(!disclosure.open||loaded)return;
+      const seq=++latestLoad;
+      status.textContent='Carregando ofertas…';
       try{
-        const data=await request('ofertas_consultar');
-        if(current!==version)return;
+        const data=await request('ofertas_consultar',{incluir_inativas:showInactive.checked});
+        if(current!==version||seq!==latestLoad)return;
         render(data.ofertas);
         loaded=true;status.textContent='';
-      }catch(error){if(current===version)status.textContent=error.message;}
-      finally{loading=false;}
+      }catch(error){if(current===version&&seq===latestLoad)status.textContent=error.message;}
     }
     disclosure.ontoggle=()=>load();
     load();

@@ -56,11 +56,11 @@ async function processRms(client,profile,req,res) {
         return json(res,400,{error:'Envio invalido.'});
       return await require('../../lib/rms-deskhotel').preview(client,req.body.noite,res,req.body.hotel,req.body.tipo,end,req.body.valores);
     }
-    if(req.method==='POST' && ['bases_consultar','bases_excel','base_salvar','base_calendario_salvar'].includes(req.body?.tipo)){
+    if(req.method==='POST' && ['bases_consultar','bases_excel','base_criar','base_salvar','base_calendario_salvar'].includes(req.body?.tipo)){
       if(!/^application\/json\b/i.test(req.headers['content-type'] || '')) return json(res,415,{error:'Envie JSON.'});
       return await require('../../lib/rms-bases').handle(client,req.body,res);
     }
-    if(req.method==='POST' && ['ofertas_consultar','oferta_salvar','oferta_excluir'].includes(req.body?.tipo)){
+    if(req.method==='POST' && ['ofertas_consultar','oferta_criar','oferta_salvar','oferta_inativar','oferta_reativar','oferta_excluir'].includes(req.body?.tipo)){
       if(!/^application\/json\b/i.test(req.headers['content-type']||''))return json(res,415,{error:'Envie JSON.'});
       return await require('../../lib/rms-ofertas').handle(client,req.body,res);
     }

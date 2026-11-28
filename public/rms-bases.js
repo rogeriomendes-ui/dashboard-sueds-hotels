@@ -27,8 +27,8 @@ const RmsBases=(()=>{
     }
     return {levels,pending:byNight.size};
   }
-  function gridBody(labels){
-    const grid=el('baseGrid');grid.replaceChildren();
+  function gridBody(grid,labels){
+    grid.replaceChildren();
     const head=grid.createTHead().insertRow();
     for(const label of labels){
       const th=document.createElement('th');th.scope='col';th.textContent=label;head.append(th);
@@ -43,22 +43,21 @@ const RmsBases=(()=>{
   }
   function show(hotel,onSave){
     const current=++version;
-    let rows=[],loaded=false,loading=false,editing=null,calendarLevels=new Map(),calendarPlan=null;
+    let rows=[],loaded=false,loading=false,editing=null;
     const disclosure=el('baseRates').querySelector('details');
     const active=()=>version===current;
     el('baseRates').hidden=false;
     el('baseContent').hidden=true;
-    el('baseMonth').parentElement.hidden=true;
+    const list=el('baseList'),form=el('baseNew');
+    list.replaceChildren();form.reset();form.hidden=true;el('baseAdd').setAttribute('aria-expanded','false');
     el('baseExcel').disabled=true;
     el('baseStatus').textContent=hotel?.code==='TRANCOSO'?'Sem tarifas base. Aguardando alimentação por outra fonte.':'Consulte as tarifas base de '+hotel.name+'.';
-    el('baseAudit').textContent='';
-    el('baseGridHelp').textContent='Selecione um valor para editar. Tarifas em reais, por categoria, quantidade de adultos e dia da semana.';
-    function showAudit(row){
-      el('baseAudit').textContent=row.gravado_por
+    function showAudit(audit,row){
+      audit.textContent=row.gravado_por
         ? `Gravado em ${new Date(row.gravado_em).toLocaleString('pt-BR',{timeZone:'America/Bahia'})} · ${row.gravado_por}`
         : '';
     }
-    function editCell(td,{label,amount,min,saveRate}){
+    function editCell(td,audit,{label,amount,min,saveRate}){
       const button=document.createElement('button');button.type='button';
       function showAmount(){
         const display=amount==null?'Varia':money(amount);
@@ -88,23 +87,23 @@ const RmsBases=(()=>{
             amount=row.valor;showAmount();
             if(editing===close){close();button.focus();}
             el('baseStatus').textContent='Tarifa salva no Portal.';
-            showAudit(row);
+            showAudit(audit,row);
           }catch(error){if(active()&&editing===close)status.textContent=error.message;}
           finally{save.disabled=cancel.disabled=value.disabled=false;}
         };
       };
       td.append(button);
     }
-    function draw(){
-      editing=null;el('baseAudit').textContent='';
-      const filtered=rows.filter(r=>r.base===el('baseChoice').value && r.plano===Number(el('basePlan').value));
-      const body=gridBody(['Categoria','Adultos',...days]);
+    function draw(base,plan,grid,audit){
+      audit.textContent='';
+      const filtered=rows.filter(r=>r.base===base && r.plano===Number(plan));
+      const body=gridBody(grid,['Categoria','Adultos',...days]);
       for(const room of Object.keys(rooms))for(let pax=1;pax<=4;pax++){
         const group=filtered.filter(r=>r.quarto===room && r.pax===pax);if(!group.length)continue;
         const tr=body.insertRow();tr.insertCell().textContent=rooms[room];tr.insertCell().textContent=pax;
         for(let day=0;day<7;day++){
           const td=tr.insertCell(),r=group.find(x=>x.dia===day);if(!r){td.textContent='—';continue;}
-          editCell(td,{label:`${rooms[room]}, ${pax} adultos, ${days[day]}`,amount:r.valor,min:0.01,saveRate:async valor=>{
+          editCell(td,audit,{label:`${rooms[room]}, ${pax} adultos, ${days[day]}`,amount:r.valor,min:0.01,saveRate:async valor=>{
             const {row}=await (await request('base_salvar',hotel,{...r,valor})).json();
             Object.assign(r,row);
             if(active())onSave(row);
@@ -113,19 +112,11 @@ const RmsBases=(()=>{
         }
       }
     }
-    function chooseBase(){
-      const plans=[...new Set(rows.filter(r=>r.base===el('baseChoice').value).map(r=>r.plano))].sort();
-      el('basePlan').replaceChildren(...plans.map(p=>new Option(regimes[p],p)));draw();
-    }
-    function drawCalendar(){
-      editing=null;
-      showAudit(calendarPlan);
-      const level=calendarLevels.get(el('baseChoice').value);
-      if(!level)return;
+    function drawCalendar(level,grid,help,audit,calendarPlan){
+      showAudit(audit,calendarPlan);
       const periods=level.periods.map(([start,end])=>start===end?formatDate(start):formatDate(start)+' a '+formatDate(end));
-      el('baseGridHelp').hidden=false;
-      el('baseGridHelp').textContent='Vigência: '+periods.join(' · ')+'. A edição vale para o dia da semana dentro dessas datas.';
-      const body=gridBody(['Categoria','Adultos / crianças',...days]);
+      help.textContent='Vigência: '+periods.join(' · ')+'. A edição vale para o dia da semana dentro dessas datas.';
+      const body=gridBody(grid,['Categoria','Adultos / crianças',...days]);
       const grouped=new Map();
       const byDay=new Map();
       for(const [night,room,occupancy,cents] of level.grade){
@@ -147,7 +138,7 @@ const RmsBases=(()=>{
           const cents=rates.get(day);
           const td=row.insertCell();
           if(cents==null){td.textContent='—';continue;}
-          editCell(td,{
+          editCell(td,audit,{
             label:`${room}, ${occupancy}, ${days[day]}`,
             amount:cents==='varies'?null:cents/100,
             min:adultCount(occupancy)?0.01:0,
@@ -160,13 +151,56 @@ const RmsBases=(()=>{
               for(const rate of level.grade){
                 if(rate[1]===room&&rate[2]===occupancy&&byDay.get(rate[0])===day)rate[3]=Math.round(saved.valor*100);
               }
-              if(active()&&el('baseChoice').value===level.code&&!td.isConnected)drawCalendar();
+
               return saved;
             }
           });
         }
       }
     }
+    function addLevel(base,title,calendar,planRecord){
+      const item=document.createElement('details'),summary=document.createElement('summary');
+      summary.textContent=title;item.append(summary);list.append(item);
+      item.ontoggle=()=>{
+        if(!item.open||item.children.length>1)return;
+        const label=document.createElement('label'),plan=document.createElement('select');
+        label.textContent='Regime de Alimentação';label.append(plan);
+        const plans=calendar?[0]:[...new Set(rows.filter(row=>row.base===base).map(row=>row.plano))].sort();
+        plan.replaceChildren(...plans.map(value=>new Option(regimes[value],value)));
+        const help=document.createElement('p'),scroll=document.createElement('div'),grid=document.createElement('table'),audit=document.createElement('p');
+        help.textContent='Selecione um valor para editar. Tarifas em reais, por categoria, quantidade de adultos e dia da semana.';
+        scroll.className='scroll';grid.className='base-grid';audit.className='base-audit';
+        scroll.append(grid);item.append(label,help,scroll,audit);
+        plan.onchange=()=>draw(base,plan.value,grid,audit);
+        if(calendar)drawCalendar(calendar,grid,help,audit,planRecord);else plan.onchange();
+      };
+      return item;
+    }
+    const source=form.elements.origem,amount=form.elements.valor;
+    source.onchange=()=>{amount.disabled=Boolean(source.value);amount.parentElement.hidden=amount.disabled;};
+    function setForm(open){
+      form.hidden=!open;el('baseAdd').setAttribute('aria-expanded',String(open));
+      if(open){
+        form.reset();form.querySelector('[role=status]').textContent='';
+        source.replaceChildren(new Option('Tarifa inicial',''),...[...new Set(rows.map(r=>r.base))].map(base=>new Option(base,base)));
+        source.onchange();form.elements.nome.focus();
+      }else el('baseAdd').focus();
+    }
+    el('baseAdd').onclick=()=>setForm(form.hidden);el('baseCancel').onclick=()=>setForm(false);
+    const submit=form.querySelector('[type=submit]');submit.disabled=false;
+    form.onsubmit=async event=>{
+      event.preventDefault();if(submit.disabled)return;
+      const base=form.elements.nome.value.trim();
+      submit.disabled=true;
+      try{
+        const result=await (await request('base_criar',hotel,{base,origem:source.value,valor:Number(amount.value)})).json();
+        if(!active())return;
+        rows.push(...result.rows);
+        const item=addLevel(base,base);setForm(false);item.open=true;item.firstChild.focus();
+        el('baseStatus').textContent='Nível criado no Portal.';el('baseExcel').disabled=false;
+      }catch(error){if(active())form.querySelector('[role=status]').textContent=error.message;}
+      finally{if(active())submit.disabled=false;}
+    };
     async function loadRates(){
       if(loaded||loading||!disclosure.open)return;
       loading=true;el('baseStatus').textContent='Carregando tarifas base...';
@@ -175,30 +209,25 @@ const RmsBases=(()=>{
         rows=data.rows;loaded=true;
         const calendar=data.calendario||[];
         if(calendar.length){
-          const plan=calendar[0];
-          calendarPlan=plan;
-          const {levels,pending}=levelsFor(plan);
-          calendarLevels=levels;
-          el('baseStatus').textContent='Tarifário WEB '+plan.codigo+' da Omnibees · níveis organizados pelos valores publicados.'
-            +(pending?' Há '+pending+' noites fora dos períodos classificados.':'');
-          el('baseChoice').replaceChildren(...[...levels.values()].map(level=>new Option(level.code+' · '+level.name,level.code)));
-          el('basePlan').replaceChildren(new Option('Café da manhã','0'));
-          el('baseChoice').onchange=drawCalendar;
-          el('basePlan').onchange=null;
-          el('baseContent').hidden=false;el('baseExcel').disabled=false;drawCalendar();
-          return;
-        }
-        el('baseStatus').textContent=rows.length?'':'Sem tarifas base. Aguardando alimenta\u00e7\u00e3o por outra fonte.';
-        if(!rows.length)return;
-        el('baseChoice').replaceChildren(...[...new Set(rows.map(r=>r.base))].map(b=>new Option(data.codes?.[b]?data.codes[b]+' · '+b:b,b)));
-        el('baseGridHelp').hidden=false;
-        el('baseContent').hidden=false;el('baseExcel').disabled=false;chooseBase();
+          let outside=0;
+          for(const plan of calendar){
+            const {levels,pending}=levelsFor(plan);
+            outside+=pending;
+            for(const level of levels.values()){
+              const title=level.code+' · '+level.name+(calendar.length>1?' · '+plan.tarifario:'');
+              addLevel(level.code,title,level,plan);
+            }
+          }
+          el('baseStatus').textContent=outside?'Há '+outside+' noites fora dos períodos classificados.':'';
+        }else el('baseStatus').textContent=rows.length?'':'Nenhum nível cadastrado.';
+        const codes=data.codes||{};
+        for(const base of new Set(rows.map(r=>r.base)))addLevel(base,codes[base]?codes[base]+' · '+base:base);
+        el('baseContent').hidden=false;el('baseExcel').disabled=!rows.length&&!calendar.length;
       }catch(error){if(active())el('baseStatus').textContent=error.message;}
       finally{loading=false;}
     }
     disclosure.ontoggle=loadRates;
     loadRates();
-    el('baseChoice').onchange=chooseBase;el('basePlan').onchange=draw;
     el('baseExcel').onclick=async()=>{
       el('baseExcel').disabled=true;
       try{
