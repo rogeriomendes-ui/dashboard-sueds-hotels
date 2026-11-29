@@ -316,11 +316,18 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
         baseline.replaceChildren();baseline.disabled=true;
         el('omniHotel').textContent='Hotel selecionado: '+hotel.name;
         dialog.showModal();
+        const mode=el('omniMode'),periods=el('omniPeriods');
+        mode.value='changes';
+        let sequence=0;
         async function load(selected){
+          const seq=++sequence,initial=mode.value==='initial';
+          const live=()=>seq===sequence&&isCurrent()&&dialog.open&&dialog.onclose===close;
+          periods.hidden=true;
+          baseline.parentElement.hidden=initial;
           options.replaceChildren();dates.hidden=true;
           delete dialog.dataset.lote;
           next.disabled=true;baseline.disabled=true;
-          msg.textContent='Comparando as tarifas WEB publicadas…';
+          msg.textContent=initial?'Carregando as tarifas WEB publicadas…':'Comparando as tarifas WEB publicadas…';
           const read=async tipo=>{
             const res=await fetch('/api/portal/rms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tipo,hotel_id:hotel.id,baseline:selected})});
             const value=await res.json();
@@ -328,41 +335,57 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
             return value;
           };
           try{
-          const {items,baselines,selected:active}=await read('omnibees_alteracoes_web');
-          if(!isCurrent()||!dialog.open||dialog.onclose!==close)return;
-          baseline.replaceChildren();
-          for(const [i,name] of baselines.entries()){
-            const iso=name.slice(0,23).replace(/T(\d\d)-(\d\d)-(\d\d)/,'T$1:$2:$3')+'Z';
-            const stamp=new Date(iso).toLocaleString('pt-BR',{timeZone:'America/Bahia'});
-            const beforeTest=baselines[i-1]?.includes('.teste-') && !name.includes('.teste-');
-            const label=beforeTest?'Antes do ajuste de teste · ':name.includes('.teste-')?'Após o ajuste de teste · ':i===0?'Publicação anterior · ':'';
-            baseline.append(new Option(label+stamp,name));
+          let items=[];
+          if(initial){
+            const publication=await read('simulacao_publicada');
+            if(!live())return;
+            for(const day of publication.days){
+              if(day.date<data.today)continue;
+              for(const group of ['WEB Café','WEB MAP','WEB PC']){
+                const tariff=day.tariffs?.[group];
+                for(const [room,value] of Object.entries(tariff?.current||{})){
+                  if(value>0)items.push({date:day.date,group,room,tariff,adults:tariff.adults?.[room]});
+                }
+              }
+            }
+          }else{
+            const result=await read('omnibees_alteracoes_web');
+            const {baselines,selected:active}=result;items=result.items;
+            if(!live())return;
+            baseline.replaceChildren();
+            for(const [i,name] of baselines.entries()){
+              const iso=name.slice(0,23).replace(/T(\d\d)-(\d\d)-(\d\d)/,'T$1:$2:$3')+'Z';
+              const stamp=new Date(iso).toLocaleString('pt-BR',{timeZone:'America/Bahia'});
+              const beforeTest=baselines[i-1]?.includes('.teste-') && !name.includes('.teste-');
+              const label=beforeTest?'Antes do ajuste de teste · ':name.includes('.teste-')?'Após o ajuste de teste · ':i===0?'Publicação anterior · ':'';
+              baseline.append(new Option(label+stamp,name));
+            }
+            baseline.value=active;
           }
-          baseline.value=active;
           let inputs=data;
           if(hotel.code!=='PLAZA' && items.some(i=>!i.adults))
             inputs={...data,hotelBases:indexBases(await read('bases_consultar'))};
-          if(!isCurrent()||!dialog.open||dialog.onclose!==close)return;
+          if(!live())return;
           const nights=[...new Set(items.map(i=>i.date))].sort();
           function updateSelection(){
             delete dialog.dataset.lote;
             next.disabled=true;
             const selected=new Set(Array.from(options.querySelectorAll('input:checked'),input=>input.value));
             if(!selected.size){
-              msg.textContent=nights.length?'Selecione pelo menos uma noite.':'Nenhuma alteração WEB em relação à publicação escolhida.';
+              msg.textContent=nights.length?'Selecione pelo menos uma noite.':initial?'Nenhuma tarifa WEB publicada para envio.':'Nenhuma alteração WEB em relação à publicação escolhida.';
               return;
             }
             try{
               const pedidos=items.filter(i=>selected.has(i.date)).map(i=>{
                 const adults=i.adults||webAdults(inputs,hotel,i.date,i.group,i.room,i.tariff);
-                if(!adults)throw Error('Confira a grade por adulto de '+i.date+' · '+i.group+' · '+i.room+'.');
+                if(!adults||adults[2]!==Math.round(i.tariff.current[i.room]*100)||!Object.values(adults).every(n=>Number.isSafeInteger(n)&&n>0))throw Error('Confira a grade por adulto de '+i.date+' · '+i.group+' · '+i.room+'.');
                 const paxs=Object.keys(adults).map(Number);
                 return {hotel:hotel.name,grupo:i.group,noite:i.date.split('-').reverse().join('/'),
                   quarto:({standard:'STD',luxo:'Luxo',suite:'Suíte'})[i.room]||i.room,paxs,alvos:paxs.map(p=>adults[p])};
               });
               dialog.dataset.lote=JSON.stringify(pedidos);
               next.disabled=false;
-              msg.textContent='Noites selecionadas: '+selected.size+' · Tarifas WEB alteradas: '+pedidos.length+'.';
+              msg.textContent='Noites selecionadas: '+selected.size+' · Combinações WEB de regime e categoria: '+pedidos.length+'.';
             }catch(error){msg.textContent=error.message;}
           }
           for(const night of nights){
@@ -370,15 +393,39 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
             input.type='checkbox';input.value=night;label.style.display='block';
             label.append(input,' '+night.split('-').reverse().join('/'));options.append(label);
           }
+          if(initial&&nights.length){
+            const month=el('omniMonth'),from=el('omniFrom'),to=el('omniTo');
+            const months=[...new Set(nights.map(n=>n.slice(0,7)))];
+            month.replaceChildren(...months.map(m=>new Option(m.slice(5)+'/'+m.slice(0,4),m)));
+            for(const input of [from,to]){input.min=nights[0];input.max=nights.at(-1);input.value='';}
+            const selectDates=match=>{
+              for(const input of options.querySelectorAll('input'))if(match(input.value))input.checked=true;
+              updateSelection();
+            };
+            el('omniAddMonth').onclick=()=>selectDates(n=>n.startsWith(month.value+'-'));
+            el('omniAddRange').onclick=()=>{
+              if(!from.value||!to.value||from.value>to.value||!from.validity.valid||!to.validity.valid){
+                msg.textContent='Confira as datas inicial e final dentro do período publicado.';return;
+              }
+              if(!nights.some(n=>from.value<=n&&n<=to.value)){msg.textContent='Nenhuma tarifa WEB publicada neste intervalo.';return;}
+              selectDates(n=>from.value<=n&&n<=to.value);
+            };
+            el('omniClear').onclick=()=>{
+              for(const input of options.querySelectorAll('input:checked'))input.checked=false;
+              updateSelection();
+            };
+            periods.hidden=false;
+          }
           dates.hidden=!nights.length;
           options.onchange=updateSelection;
           updateSelection();
           next.onclick=()=>{msg.textContent='Abrindo a extensão Tarifas Sueds. Se ela não abrir, instale a versão atualizada e recarregue o painel.';};
-          }catch(error){if(dialog.onclose===close)msg.textContent=error.message;}
-          finally{if(dialog.onclose===close)baseline.disabled=!baseline.options.length;}
+          }catch(error){if(live())msg.textContent=error.message;}
+          finally{if(live())baseline.disabled=initial||!baseline.options.length;}
         }
         function close(){dialog.onclose=null;}
         dialog.onclose=close;
+        mode.onchange=()=>load();
         baseline.onchange=()=>load(baseline.value);
         await load();
       };
