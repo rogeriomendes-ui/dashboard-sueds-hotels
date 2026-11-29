@@ -442,7 +442,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
             observer.observe(progressStatus,{childList:true,characterData:true,subtree:true});
             const timer=setTimeout(()=>{
               if(live()){
-                msg.textContent='A extensão não confirmou o início deste lote. Confira se a versão 0.4.3 está ativa no Chrome, recarregue o painel e selecione o período novamente. '+summary;
+                msg.textContent='A extensão não confirmou o início deste lote. Confira se a versão 0.4.4 está ativa no Chrome, recarregue o painel e selecione o período novamente. '+summary;
                 next.disabled=false;
               }
               stopWaiting();
