@@ -45,7 +45,7 @@
   observer.observe(progressText, {childList: true, subtree: true, characterData: true});
   observer.observe(progress, {attributes: true, attributeFilter: ['hidden']});
   scheduleDismissal();
-  const folderName = 'Tarifas Sueds 0.4.8';
+  const folderName = 'Tarifas Sueds 0.4.9';
   const files = ['background.js', 'calendario.js', 'ponte.js', 'popup.html', 'popup.js', 'manifest.json'];
 
   async function newFolder(parent) {
@@ -70,11 +70,11 @@
     try {
       const parent = await window.showDirectoryPicker({mode: 'readwrite', id: 'tarifas-sueds'});
       status.textContent = 'Preparando a pasta da extensão…';
-      const response = await fetch('/tarifas-sueds-0.4.8.json');
+      const response = await fetch('/tarifas-sueds-0.4.9.json');
       if (!response.ok) throw Error('Pacote indisponível.');
       const contents = await response.json();
       if (!files.every(name => typeof contents[name] === 'string' && contents[name].length) ||
-          JSON.parse(contents['manifest.json']).version !== '0.4.8') throw Error('Pacote inválido.');
+          JSON.parse(contents['manifest.json']).version !== '0.4.9') throw Error('Pacote inválido.');
       folder = await newFolder(parent);
       for (const name of files) {
         const file = await folder.getFileHandle(name, {create: true});
