@@ -1,0 +1,27 @@
+# Uso pelo Dot
+
+**Estado:** implementação local concluída e testes aprovados; ainda não instalada no Portal de produção.
+
+Depois da instalação da versão revisada:
+
+1. Abra o Portal autenticado como administrador e acesse Capturas na Nuvem. Confira Juniper / Reservas. Se o status estiver indisponível, interrompa o envio; não considere isso uma captura inexistente.
+2. Prepare o ZIP auditado em um diretório novo:
+
+       python prepare-dot.py --zip CAMINHO_DO_ZIP --sha256 SHA256_CONFERIDO --output PASTA_NOVA
+
+   O comando verifica os oito hashes/tamanhos, combinações de hotel/estado, período e contagens. Produz oito cópias com nomes próprios para o importador e um manifesto de transporte. Não envia nada, não altera o ZIP e não sobrescreve diretórios existentes.
+3. No formulário Juniper do Portal, selecione os nove arquivos produzidos e envie. O formulário verifica o card antes de transmitir e novamente antes de concluir; o servidor mantém a proteção transacional contra concorrência.
+4. Só declare sucesso se aparecer “Carga conferida · ID …” e o card Juniper mostrar Nuvem, data, período, quatro hotéis e contagens correspondentes ao lote. O formulário também verifica o hash do lote retornado pelo servidor e o hash do card.
+5. Se houver falha de rede, recibo divergente ou captura mais recente, preserve os arquivos e confira o estado atual. Não altere a data do manifesto nem produza um novo ID para forçar reenvio. A repetição do mesmo lote retorna o mesmo recibo enquanto ele ainda for a captura atual.
+
+O ZIP juniper-captura-2026-11-28-originais.zip permanece autorizado **somente para homologação isolada**. Ele não deve ser enviado ao Portal de produção. Para uso operacional, obter uma captura atual autorizada para produção e verificar novamente o card.
+
+Não alterar a agenda das 9h30 ou excluir os originais como parte da instalação.
+
+## Instalação pendente
+
+- Portal: publicar os quatro arquivos alterados em api/lib/public e o novo public/juniper-import-guard.js.
+- Serviço: integrar src/dot-channel-reports.cjs, juniper-hotel-batch.cjs, juniper-conference.cjs e juniper-archive.cjs no diretório efetivamente usado. Copiar **public/juniper-import-guard.js** para **juniper-publication-guard.cjs** nesse diretório; o shim de tools é somente para testes locais.
+- Manter os normalizadores inglês/espanhol já homologados e as dependências reais do coletor/reconciliador.
+- Validar contra a imagem exata do serviço, sem remover autenticação, proteção de deployment ou restrição de ambiente.
+- Solicitar preview, revisar a versão e obter aprovação explícita para produção, conforme AGENTS.md.

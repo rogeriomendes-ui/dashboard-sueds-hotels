@@ -21,15 +21,52 @@
   }
   let loading = false;
   const sha = async bytes => [...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(b=>b.toString(16).padStart(2,'0')).join('');
+  function importError(error) {
+    const text = error.message || '';
+    if (/^JUNIPER_.*SAME_OR_NEWER$/.test(text)) return 'Já existe uma captura com a mesma data ou mais recente. Preserve os originais e confira o card.';
+    if (text === 'JUNIPER_STATUS_UNKNOWN') return 'Status indisponível. O envio foi interrompido para proteger a captura atual.';
+    if (text === 'JUNIPER_PERIOD_REGRESSION') return 'O período deste lote é menor que o da captura atual.';
+    if (/^JUNIPER_/.test(text)) return 'Não foi possível confirmar este lote. Preserve os originais e confira o manifesto, o recibo e o card.';
+    return text;
+  }
   async function sendReports(form) {
     const source = form.dataset.channelReports;
     const feedback = form.querySelector('.report-feedback');
-    const files = Array.from(form.querySelector('input').files).sort((a,b)=>a.name.localeCompare(b.name));
+    const files = Array.from(form.querySelector('input').files).sort((a,b)=>a.name.localeCompare(b.name,'en'));
     if (!files.some(f=>f.name==='manifest.json') || !files.some(f=>/\.xls$/i.test(f.name))) throw Error('Selecione o manifest.json e os arquivos originais do mesmo lote.');
     if (files.some(f=>f.size>32*1024*1024) || files.reduce((n,f)=>n+f.size,0)>128*1024*1024) throw Error('Lote acima do limite de envio.');
     const plan = [];
     for (const f of files) plan.push({name:f.name,bytes:f.size,sha256:await sha(await f.arrayBuffer())});
     const id = await sha(new TextEncoder().encode(JSON.stringify(plan)));
+    let expected;
+    const guard = window.suedsJuniperImportGuard;
+    async function readJuniper() {
+      const response = await fetch('/api/portal/captures?view=channels',{credentials:'same-origin',cache:'no-store'});
+      if (!response.ok) throw Error('Não foi possível conferir a captura atual. Nenhuma conclusão foi confirmada.');
+      const value = await response.json();
+      return value.cards?.find(c=>c.source==='juniper' && c.kind==='reservas');
+    }
+    async function checkJuniper() {
+      if (!expected) return;
+      const card = await readJuniper();
+      if (card?.batchSha256 === id) guard.verifyAfterWrite(expected,{verified:true,receiptId:'preflight'},card);
+      else guard.verifyBeforeWrite(expected,card);
+    }
+    if (source === 'juniper') {
+      const manifest = JSON.parse(await files.find(f=>f.name==='manifest.json').text());
+      if (!guard || manifest.format !== 'juniper-hotel-v1' || manifest.entries?.length !== 8 ||
+          files.length !== 9 || !manifest.expectedCounts) throw Error('Prepare o lote Juniper com o cliente atualizado antes de enviar.');
+      const names = new Set();
+      for (const entry of manifest.entries) {
+        const item = plan.find(f=>f.name===entry.file);
+        if (!item || names.has(entry.file) || item.sha256 !== entry.sha256) throw Error('Os arquivos não correspondem ao manifesto Juniper.');
+        names.add(entry.file);
+      }
+      expected = {source:'juniper',kind:'reservas',hotels:4,capturedAt:manifest.capturedAt,
+        from:manifest.period?.from,to:manifest.period?.to,
+        sourceRows:manifest.expectedCounts.sourceRows,reservations:manifest.expectedCounts.reservations};
+      await checkJuniper();
+    }
     async function post(action,fields={}) {
       const response = await fetch('/api/portal/captures?view=reports',{method:'POST',credentials:'same-origin',
         headers:{'Content-Type':'application/json'},body:JSON.stringify({source,id,action,...fields})});
@@ -49,7 +86,14 @@
       }
     }
     feedback.textContent='Conferindo os relatórios…';
+    await checkJuniper();
     const receipt=await post('complete');
+    if (expected) {
+      if (!Number.isSafeInteger(receipt.id) || receipt.id < 1 || receipt.batchSha256 !== id) throw Error('Recibo divergente. Preserve os originais e confira a captura antes de reenviar.');
+      const card = await readJuniper();
+      if (card?.batchSha256 !== id) throw Error('O card já não corresponde a este lote. Preserve os originais.');
+      guard.verifyAfterWrite(expected,{verified:receipt.verified,receiptId:String(receipt.id)},card);
+    }
     feedback.textContent='Carga conferida · ID '+receipt.id;
     await reload();
   }
@@ -70,7 +114,7 @@
         event.preventDefault();
         const button=form.querySelector('button');
         button.disabled=true;
-        try { await sendReports(form); } catch(error) { form.querySelector('.report-feedback').textContent=error.message; }
+        try { await sendReports(form); } catch(error) { form.querySelector('.report-feedback').textContent=importError(error); }
         finally { button.disabled=false; }
       });
     }

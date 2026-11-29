@@ -56,6 +56,10 @@ async function syncConference(source, report = null) {
   const receipt = await response.json();
   if (report && report.action !== 'complete' && receipt.received === true) return {received:true};
   if (!receipt.verified || !receipt.id || !/^[a-f0-9]{64}$/.test(receipt.sha256)) throw Error('READBACK_FAILED');
+  if (report?.source === 'juniper' && report.action === 'complete') {
+    if (receipt.archiveSha256 !== report.id) throw Error('READBACK_FAILED');
+    return {verified:true,id:receipt.id,batchSha256:receipt.archiveSha256,replayed:receipt.replayed === true};
+  }
   return {verified:true,id:receipt.id,replayed:receipt.replayed === true};
 }
 function handler({ profile = getPortalProfile, request = cloudRequest, sync = syncConference } = {}) {
