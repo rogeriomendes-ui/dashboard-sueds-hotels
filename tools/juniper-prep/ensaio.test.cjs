@@ -95,6 +95,7 @@ function synthetic() {
 }
 function localPublishStub(captures,dir,asOf) {
   assert.equal(asOf,'2026-11-28');
+  assert.equal(new Set(captures.map(c=>c.hotel)).size,1,'legacy collector receives one hotel at a time');
   const records=captures.flatMap(c=>c.records);
   return {verified:true,...period,found:records.length,reservations:new Set(records.map(r=>r.hotel+'|'+r.code.toUpperCase())).size};
 }

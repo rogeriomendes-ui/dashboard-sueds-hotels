@@ -21,7 +21,8 @@ async function main(){
   const db=createClient(origin,secret,{auth:{persistSession:false},global:{fetch:global.fetch}});
   const table=()=>db.from('dashboard_snapshots');
   const head=async()=>{const r=await table().select('id,payload').eq('source','integration_status_v1').order('created_at',{ascending:false}).order('id',{ascending:false}).limit(1).single();assert.ifError(r.error);return r.data;};
-  const manifest=fs.readFileSync('/input/manifest.json'),plan=JSON.parse(manifest),{from,to}=plan.period;
+  const inputRoot=process.env.HML_INPUT || '/input';
+  const manifest=fs.readFileSync(path.join(inputRoot,'manifest.json')),plan=JSON.parse(manifest),{from,to}=plan.period;
   const hotels=[...new Set(plan.entries.map(e=>e.hotel))];
   const kpi={from,to,hotels,capturedAt:plan.capturedAt,requestId:'fixture-kpi',
     records:[{hotel:hotels[0],code:'KPI01',locator:'AZ0000',status:'Confirmada'}]};
@@ -30,7 +31,7 @@ async function main(){
   const seed=await table().insert({source:'integration_status_v1',conference_parent:0,created_at:initial.generatedAt,period_month:'2026-11',payload:initial});
   assert.ifError(seed.error);
   const memory=new Map(),store={loadOmnibeesImport:async(p,k)=>memory.get(p+k),saveOmnibeesImport:async(p,k,v)=>memory.set(p+k,v)};
-  const collector={
+  const collector=process.env.JUNIPER_REAL_COLLECTOR ? require(process.env.JUNIPER_REAL_COLLECTOR) : {
     readXls(file,p,n,s,q){
       const br=v=>v.split('-').reverse().join('/'),output=file+'.json';
       const proc=spawnSync('python3',['/check/normalizers/normalize_juniper_local.py','--input',file,'--output',output,
@@ -61,12 +62,14 @@ async function main(){
     return body.action==='complete'?{...result,batchSha256:result.archiveSha256}:result;
   };
   const readCard=async()=>(await cards()).find(c=>c.source==='juniper'&&c.kind==='reservas');
-  const files=new Map(plan.entries.map(e=>[e.file,fs.readFileSync(path.join('/input',e.file))]));
+  const files=new Map(plan.entries.map(e=>[e.file,fs.readFileSync(path.join(inputRoot,e.file))]));
   const expected={source:'juniper',kind:'reservas',hotels:4,capturedAt:plan.capturedAt,from,to,...plan.expectedCounts};
   const args={manifest,files,expected,readCard,send};
   const first=await sendBatch(args),second=await sendBatch(args);
   assert.equal(first.receiptId,second.receiptId);assert.equal(second.replayed,true);
   assert.equal((await head()).id,2);
+  const verifiedCard=await readCard();
+  assert.deepEqual((await head()).payload.channels.filter(c=>c.source!=='juniper'),initial.channels.filter(c=>c.source!=='juniper'));
   // A distinct, newer batch loses its CAS when Notebook arrives during composition.
   const contender={...batch,requestId:'fixture-contender',capturedAt:'2026-11-30T12:00:00Z',archiveSha256:sha('contender')};
   inject=true;
@@ -74,6 +77,7 @@ async function main(){
   assert.equal((await readCard()).origin,'notebook');
   await assert.rejects(sendBatch(args),/SAME_OR_NEWER/);
   console.log(JSON.stringify({environment:'local-isolated-postgres',receiptId:first.receiptId,
+    batchSha256:first.batchSha256,card:verifiedCard,realCollector:!!process.env.JUNIPER_REAL_COLLECTOR,
     sourceRows:first.sourceRows,reservations:first.reservations,replaySameReceipt:true,
     concurrentNewerPreserved:true,finalSnapshotId:(await head()).id}));
 }

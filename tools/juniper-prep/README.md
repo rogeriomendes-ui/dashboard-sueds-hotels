@@ -1,5 +1,7 @@
 # Preparação Juniper — 29/11/2026
 
+**Atualização:** Portal publicado pelo PR 96. A imagem real do serviço foi recuperada com autenticação CLI no projeto correto; o bloqueio de acesso descrito abaixo foi resolvido. O ensaio dos oito XLS agora passou também com o coletor real, após corrigir a validação separada por hotel. O candidato do serviço ainda aguarda preview e aprovação. Evidências e pacote atual em [SERVICE-RELEASE.md](SERVICE-RELEASE.md); o diagnóstico abaixo registra a preparação anterior.
+
 Branch local: codex/juniper-dot-guard-20261129, atualizada por fast-forward para origin/main ab0a228 antes do preview.
 Preview autorizado pelo usuário. Sem alteração de agenda ou importação em produção.
 O ZIP e os XLS privados não fazem parte desta pasta.
