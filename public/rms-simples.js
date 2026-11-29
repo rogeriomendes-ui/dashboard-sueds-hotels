@@ -320,12 +320,13 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
         mode.value='changes';
         let sequence=0;
         async function load(selected){
-          const seq=++sequence,initial=mode.value==='initial';
+          const seq=++sequence,initial=mode.value!=='changes',verify=mode.value==='verify';
+          el('omniModeHelp').textContent=verify?'Confira os preços por adulto e registre o status. Diferenças ficam pendentes, sem alterar tarifas.':'Envie as tarifas WEB vigentes após flutuação, inclusive reduções.';
           const live=()=>seq===sequence&&isCurrent()&&dialog.open&&dialog.onclose===close;
           periods.hidden=true;
           baseline.parentElement.hidden=initial;
           options.replaceChildren();dates.hidden=true;
-          delete dialog.dataset.lote;
+          delete dialog.dataset.lote;delete dialog.dataset.conferencia;
           next.disabled=true;baseline.disabled=true;
           msg.textContent=initial?'Carregando as tarifas WEB publicadas…':'Comparando as tarifas WEB publicadas…';
           const read=async tipo=>{
@@ -368,7 +369,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
           if(!live())return;
           const nights=[...new Set(items.map(i=>i.date))].sort();
           function updateSelection(){
-            delete dialog.dataset.lote;
+            delete dialog.dataset.lote;delete dialog.dataset.conferencia;
             next.disabled=true;
             const selected=new Set(Array.from(options.querySelectorAll('input:checked'),input=>input.value));
             if(!selected.size){
@@ -380,10 +381,10 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
                 const adults=i.adults||webAdults(inputs,hotel,i.date,i.group,i.room,i.tariff);
                 if(!adults||adults[2]!==Math.round(i.tariff.current[i.room]*100)||!Object.values(adults).every(n=>Number.isSafeInteger(n)&&n>0))throw Error('Confira a grade por adulto de '+i.date+' · '+i.group+' · '+i.room+'.');
                 const paxs=Object.keys(adults).map(Number);
-                return {hotel:hotel.name,grupo:i.group,noite:i.date.split('-').reverse().join('/'),
+                return {hotel:hotel.name,hotelId:hotel.id,room:i.room,somenteConferir:verify,grupo:i.group,noite:i.date.split('-').reverse().join('/'),
                   quarto:({standard:'STD',luxo:'Luxo',suite:'Suíte'})[i.room]||i.room,paxs,alvos:paxs.map(p=>adults[p])};
               });
-              dialog.dataset.lote=JSON.stringify(pedidos);
+              dialog.dataset[verify?'conferencia':'lote']=JSON.stringify(pedidos);
               next.disabled=false;
               msg.textContent='Noites selecionadas: '+selected.size+' · Combinações WEB de regime e categoria: '+pedidos.length+'.';
             }catch(error){msg.textContent=error.message;}
@@ -419,7 +420,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
           dates.hidden=!nights.length;
           options.onchange=updateSelection;
           updateSelection();
-          next.onclick=()=>{msg.textContent='Iniciando a atualização neste painel. Se o progresso não aparecer, atualize a extensão para 0.4.0 e recarregue a página.';};
+          next.onclick=()=>{msg.textContent='Iniciando a atualização neste painel. Se o progresso não aparecer, atualize a extensão para 0.4.1 e recarregue a página.';};
           }catch(error){if(live())msg.textContent=error.message;}
           finally{if(live())baseline.disabled=initial||!baseline.options.length;}
         }
@@ -583,7 +584,21 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
           catch { /* A falha desta consulta já está indicada nas noites afetadas. */ }
         }
       }
+      const statusByNight=new Map();
+      if(published){
+        el('omniProgress').onchange=()=>{
+          const raw=el('omniProgress').dataset.confirmed;
+          if(!raw||!isCurrent())return;
+          const r=JSON.parse(raw);
+          if(r.hotel_id!==hotel.id)return;
+          const day=days.find(d=>d.date===r.noite);if(!day)return;
+          const records=day.omnibeesConfirmations??={};
+          (records[r.grupo]??={})[r.quarto]={cents:r.adultos[2],adults:r.adultos,updatedAt:r.updatedAt};
+          for(const refresh of statusByNight.get(day.date)||[])refresh();
+        };
+      }
       function draw(){
+        statusByNight.clear();
         cellUpdates.clear();
         [...tabs.children].forEach(b=>b.setAttribute('aria-pressed',String(b.textContent===group)));
         const chosen=group==='Todos os grupos'?groups:[group],table=el('nights');table.replaceChildren();
@@ -628,10 +643,10 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
             const n=simulated(day,g);
             nightPrices=n.proposed;
             if (siteGroups.includes(g)) sitePrices.set(g,n.proposed);
-            if(g.startsWith('WEB '))webPrices.set(g,n.proposed);
+            if(g.startsWith('WEB '))webPrices.set(g,n.current);
             if(g.startsWith('NET ')){
               const web=g.replace('NET ','WEB ');
-              if(!webPrices.has(web))webPrices.set(web,simulated(day,web)?.proposed || {});
+              if(!webPrices.has(web))webPrices.set(web,simulated(day,web)?.current || {});
             }
             renderPrices(tr.insertCell(),n.current,format,published?.canManage?{day,group:g}:null);
             if(g===chosen[0] && occupancyByRoom){
@@ -656,6 +671,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
               line.className='channel-status';
               line.textContent='—';
               if(channel!=='DeskHotel'){
+                const refresh=()=>{
                 const records=channel==='Omnibees'?day.omnibeesConfirmations:day.channelConfirmations?.[channel];
                 const priceGroups=channel==='Omnibees'?webPrices:new Map(chosen.filter(g=>g.startsWith('NET ')).map(g=>[g,simulated(day,g).proposed]));
                 const dates=[];
@@ -664,11 +680,18 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
                   const record=records?.[g]?.[room];
                   const cents=Math.round(prices[room]*100);
                   if(!Number.isSafeInteger(record?.cents) || !(cents>0))continue;
-                  if(record.cents!==cents)changed=true;
+                  const expected=channel==='Omnibees'&&day.tariffs?.[g]?.adults?.[room];
+                  if(record.cents!==cents||(record.adults&&expected&&Object.entries(expected).some(([p,v])=>record.adults[p]!==v)))changed=true;
                   if(Number.isFinite(Date.parse(record.updatedAt)))dates.push(Date.parse(record.updatedAt));
                 }
                 if(changed || (dates.length && dates.length===priceGroups.size))
                   line.textContent=(changed?'Pendente':'OK')+(dates.length?' · '+localDate.format(Math.max(...dates)):'');
+                };
+                refresh();
+                if(channel==='Omnibees'){
+                  if(!statusByNight.has(day.date))statusByNight.set(day.date,[]);
+                  statusByNight.get(day.date).push(refresh);
+                }
               }
               cell.append(line);
               return {room,line};

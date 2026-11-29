@@ -26,6 +26,10 @@ module.exports = async function rms(req, res) {
         .select("hotel_id,flutuar_para_baixo").single().throwOnError();
       return json(res,200,saved.data);
     }
+    if(req.method==="POST" && req.body?.tipo==="omnibees_confirmar"){
+      if(!/^application\/json\b/i.test(req.headers['content-type']||''))return json(res,415,{error:'Envie JSON.'});
+      return await require('../../lib/rms-publicacao').confirmOmnibees(req.body,profile,res);
+    }
     if(req.method==="POST" && req.body?.tipo==="ajustar_noite"){
       if(!/^application\/json\b/i.test(req.headers["content-type"]||""))return json(res,415,{error:"Envie JSON."});
       return await require("../../lib/rms-publicacao").adjust(req.body,profile,res);
