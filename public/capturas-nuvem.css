@@ -16,3 +16,8 @@
 
 .capture-card .primary-button { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 44px; max-width: 100%; padding: 10px 18px; font-family: inherit; font-size: inherit; line-height: 1.4; text-align: center; text-decoration: none; vertical-align: middle; }
 .capture-card a.primary-button:focus-visible { outline: 3px solid var(--gold); outline-offset: 4px; }
+.capture-card .channel-report-upload { margin-bottom: 16px; }
+.capture-card .channel-report-upload summary { cursor: pointer; color: var(--navy); }
+.capture-card form { display: grid; gap: 10px; justify-items: start; margin-top: 12px; }
+.capture-card input[type=file] { box-sizing: border-box; max-width: 100%; min-width: 0; }
+.capture-card .sync-feedback:empty, .capture-card .report-feedback:empty { display: none; }
