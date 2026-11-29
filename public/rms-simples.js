@@ -419,7 +419,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
           dates.hidden=!nights.length;
           options.onchange=updateSelection;
           updateSelection();
-          next.onclick=()=>{msg.textContent='Abrindo a extensão Tarifas Sueds. Se ela não abrir, instale a versão atualizada e recarregue o painel.';};
+          next.onclick=()=>{msg.textContent='Iniciando a atualização neste painel. Se o progresso não aparecer, atualize a extensão para 0.4.0 e recarregue a página.';};
           }catch(error){if(live())msg.textContent=error.message;}
           finally{if(live())baseline.disabled=initial||!baseline.options.length;}
         }
