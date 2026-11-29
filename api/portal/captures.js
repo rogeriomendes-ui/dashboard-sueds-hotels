@@ -50,6 +50,9 @@ function handler({ profile = getPortalProfile, request = cloudRequest } = {}) {
       if (!user) return json(res, 401, { error: 'Login necessário.' });
       if (!user.roles?.includes('admin_geral')) return json(res, 403, { error: 'Acesso restrito aos administradores.' });
       if (req.method === 'GET') {
+        if (new URL(req.url || '/', 'http://localhost').searchParams.get('view') === 'channels') {
+          return json(res, 200, { cards: await require('../../lib/channel-capture-cards').cards() });
+        }
         const captures = await Promise.all(SOURCES.map(async source => {
           try { return safeStatus(source, await request(source)); }
           catch { return { source, status: 'indisponivel' }; }
