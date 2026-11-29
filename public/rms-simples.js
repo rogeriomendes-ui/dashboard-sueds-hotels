@@ -315,25 +315,36 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
       if(published) el('ratesStatus').textContent='Tarifas calculadas após a atualização do mapa KPI.';
       const simulated=(day,g)=>day.tariffs?day.tariffs[g]:night(data,hotel,day,g);
       let group='WEB Café';
-      el('updateOmnibees').onclick=async()=>{
+      el('updateOmnibees').onclick=()=>abrirAtualizacao();
+      const report=el('omniLimitReport');
+      el('omniReviewLimits').onclick=()=>{
+        if(report.dataset.hotel!==hotel.name){
+          el('omniProgress').querySelector('[role=status]').textContent='Selecione '+report.dataset.hotel+' para revisar as pendências.';
+          return;
+        }
+        abrirAtualizacao(JSON.parse(report.dataset.items));
+      };
+      async function abrirAtualizacao(pendentes){
         const dialog=el('omnibeesTest'),next=el('omniNext'),msg=el('omniHelp');
         const options=el('omniDateOptions'),dates=el('omniDates');
         const baseline=el('omniBaseline'),progress=el('omniProgress');
         const bar=progress.querySelector('progress'),progressStatus=progress.querySelector('[role=status]');
-        if(bar.hasAttribute('value')&&bar.value===bar.max)progress.hidden=true;
+        if(bar.hasAttribute('value')&&bar.value===bar.max&&report.hidden)progress.hidden=true;
         let stopWaiting=()=>{};
 
         baseline.replaceChildren();baseline.disabled=true;
         el('omniHotel').textContent='Hotel selecionado: '+hotel.name;
         dialog.showModal();
         const mode=el('omniMode'),periods=el('omniPeriods');
-        mode.value='changes';
+        mode.value=pendentes?'initial':'changes';
+        mode.disabled=!!pendentes;
         let sequence=0;
         async function load(selected){
           stopWaiting();
           const seq=++sequence,initial=mode.value!=='changes',verify=mode.value==='verify';
           el('omniModeHelp').textContent=verify?'Confira os preços por adulto e registre o status. Diferenças ficam pendentes, sem alterar tarifas.':'Envie as tarifas WEB vigentes após flutuação, inclusive reduções.';
           const live=()=>seq===sequence&&isCurrent()&&dialog.open&&dialog.onclose===close;
+          if(pendentes)el('omniModeHelp').textContent='Revise somente as tarifas fora dos limites. O lote aguardará sua decisão quando a Omnibees mostrar um alerta.';
           periods.hidden=true;
           baseline.parentElement.hidden=initial;
           options.replaceChildren();dates.hidden=true;
@@ -349,6 +360,8 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
           try{
           let items=[];
           if(initial){
+            const chave=(noite,grupo,room)=>JSON.stringify([noite,grupo,room]);
+            const filtro=pendentes && new Set(pendentes.map(p=>chave(p.noite.split('/').reverse().join('-'),p.grupo,p.room)));
             const publication=await read('simulacao_publicada');
             if(!live())return;
             for(const day of publication.days){
@@ -356,7 +369,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
               for(const group of ['WEB Café','WEB MAP','WEB PC']){
                 const tariff=day.tariffs?.[group];
                 for(const [room,value] of Object.entries(tariff?.current||{})){
-                  if(value>0)items.push({date:day.date,group,room,tariff,adults:tariff.adults?.[room]});
+                  if(value>0 && (!filtro || filtro.has(chave(day.date,group,room))))items.push({date:day.date,group,room,tariff,adults:tariff.adults?.[room]});
                 }
               }
             }
@@ -393,7 +406,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
                 const adults=i.adults||webAdults(inputs,hotel,i.date,i.group,i.room,i.tariff);
                 if(!adults||adults[2]!==Math.round(i.tariff.current[i.room]*100)||!Object.values(adults).every(n=>Number.isSafeInteger(n)&&n>0))throw Error('Confira a grade por adulto de '+i.date+' · '+i.group+' · '+i.room+'.');
                 const paxs=Object.keys(adults).map(Number);
-                return {hotel:hotel.name,hotelId:hotel.id,room:i.room,somenteConferir:verify,grupo:i.group,noite:i.date.split('-').reverse().join('/'),
+                return {hotel:hotel.name,hotelId:hotel.id,room:i.room,somenteConferir:verify,revisarLimites:!!pendentes,grupo:i.group,noite:i.date.split('-').reverse().join('/'),
                   quarto:({standard:'STD',luxo:'Luxo',suite:'Suíte'})[i.room]||i.room,paxs,alvos:paxs.map(p=>adults[p])};
               });
               dialog.dataset[verify?'conferencia':'lote']=JSON.stringify(pedidos);
@@ -404,6 +417,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
           for(const night of nights){
             const label=document.createElement('label'),input=document.createElement('input');
             input.type='checkbox';input.value=night;label.style.display='block';
+            if(pendentes)input.checked=true;
             label.append(input,' '+night.split('-').reverse().join('/'));options.append(label);
           }
           if(initial&&nights.length){
@@ -448,7 +462,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
             observer.observe(progressStatus,{childList:true,characterData:true,subtree:true});
             const timer=setTimeout(()=>{
               if(live()){
-                msg.textContent='A extensão não confirmou o início deste lote. Confira se a versão 0.4.6 está ativa no Chrome, recarregue o painel e selecione o período novamente. '+summary;
+                msg.textContent='A extensão não confirmou o início deste lote. Confira se a versão 0.4.7 está ativa no Chrome, recarregue o painel e selecione o período novamente. '+summary;
                 next.disabled=false;
               }
               stopWaiting();
