@@ -43,7 +43,22 @@ async function readBody(req) {
   if (!body || Object.keys(body).some(key => key !== 'source') || !SOURCES.includes(body.source)) throw Error('INVALID_BODY');
   return body;
 }
-function handler({ profile = getPortalProfile, request = cloudRequest } = {}) {
+async function syncConference(source, report = null) {
+  const origin = process.env.VERCEL_ENV === 'production' ? ORIGIN : process.env.SUEDS_CHANNEL_PREVIEW_URL;
+  if (origin !== ORIGIN && !/^https:\/\/sueds-capturas-piloto-[a-z0-9]+-sueds1\.vercel\.app$/.test(origin || '')) throw Error('PREVIEW_NOT_CONFIGURED');
+  if (process.env.VERCEL_ENV !== 'production' && origin === ORIGIN) throw Error('PREVIEW_NOT_ISOLATED');
+  const token = process.env.SUEDS_CAPTURE_API_TOKEN;
+  if (!token) throw Error('CAPTURE_NOT_CONFIGURED');
+  const oidc = await require('@vercel/oidc').getVercelOidcToken();
+  const response = await fetch(origin + (report ? '/integration-channel-reports' : '/integration-' + source), {method:'POST',redirect:'error',
+    headers:{Authorization:'Bearer '+token,'x-vercel-trusted-oidc-idp-token':oidc,'Content-Type':'application/json'},...(report && {body:JSON.stringify(report)}),signal:AbortSignal.timeout(120000)});
+  if (!response.ok) throw Object.assign(Error('CONFERENCE_FAILED'),{status:response.status});
+  const receipt = await response.json();
+  if (report && report.action !== 'complete' && receipt.received === true) return {received:true};
+  if (!receipt.verified || !receipt.id || !/^[a-f0-9]{64}$/.test(receipt.sha256)) throw Error('READBACK_FAILED');
+  return {verified:true,id:receipt.id,replayed:receipt.replayed === true};
+}
+function handler({ profile = getPortalProfile, request = cloudRequest, sync = syncConference } = {}) {
   return async (req, res) => {
     try {
       const user = await profile(req, res);
@@ -63,6 +78,32 @@ function handler({ profile = getPortalProfile, request = cloudRequest } = {}) {
       const headers = req.headers || {};
       if (!String(headers['content-type'] || '').startsWith('application/json') || !headers.origin || new URL(headers.origin).host !== headers.host || headers['sec-fetch-site'] === 'cross-site') return json(res, 403, { error: 'Origem da solicitação inválida.' });
       let body;
+      if (new URL(req.url || '/', 'http://localhost').searchParams.get('view') === 'reports') {
+        let report;
+        try {
+          report = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+          if (!['cvc','juniper'].includes(report?.source) || !['manifest','part','complete'].includes(report.action) || Buffer.byteLength(JSON.stringify(report)) > 1500000) throw Error();
+        } catch { return json(res,400,{error:'Lote inválido.'}); }
+        try { return json(res,200,await sync(report.source,report)); }
+        catch (error) { return json(res,[409,422].includes(error.status) ? error.status : 503,{error:'A nuvem não confirmou a etapa do lote. Confira os arquivos e o período antes de reenviar.'}); }
+      }
+      if (new URL(req.url || '/', 'http://localhost').searchParams.get('view') === 'cvc-map') {
+        let capture;
+        const map = require('../../lib/cvc-map-upload');
+        try {
+          capture = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+          if (!capture || Buffer.byteLength(JSON.stringify(capture)) > 4000000) throw Error();
+          map.fromCapture(capture);
+        } catch { return json(res,400,{error:'Selecione o arquivo de captura completo da disponibilidade CVC.'}); }
+        try { return json(res,200,await map.publish(capture)); }
+        catch (error) { return json(res,error.status === 409 ? 409 : 503,{error:error.status === 409 ? 'Já existe uma captura mais recente ou conflitante.' : 'Não foi possível confirmar a gravação e a releitura.'}); }
+      }
+      if (new URL(req.url || '/', 'http://localhost').searchParams.get('view') === 'channels') {
+        const source = new URL(req.url, 'http://localhost').searchParams.get('source');
+        if (!['cvc','juniper'].includes(source)) return json(res,400,{error:'Canal inválido.'});
+        try { return json(res,200,await sync(source)); }
+        catch (error) { return json(res,error.status === 409 ? 409 : 503,{error:'Não foi possível confirmar a carga arquivada na nuvem. Consulte a captura do canal.'}); }
+      }
       try { body = await readBody(req); } catch { return json(res, 400, { error: 'Informe DeskHotel ou KPI.' }); }
       const value = await request(body.source, true);
       return json(res, 202, { source: body.source, requestId: value.requestId, status: value.status });

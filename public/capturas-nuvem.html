@@ -43,19 +43,40 @@
       <h2>CVC · Base de conferência</h2>
       <p class="capture-status" role="status" aria-live="polite">Consultando…</p>
       <p class="capture-last"></p><div class="capture-details"></div>
-
+      <details class="channel-report-upload"><summary>Enviar relatórios da nuvem</summary>
+      <form data-channel-reports="cvc">
+        <label for="cvc-reports">Manifesto, relatórios XLS e evidências da captura</label>
+        <input id="cvc-reports" type="file" multiple required accept=".json,.xls,.png">
+        <button type="submit" class="primary-button">Validar e enviar lote</button>
+        <p class="report-feedback" role="status"></p>
+      </form></details>
+      <button class="primary-button" type="button" data-sync-channel="cvc">Conferir última captura arquivada</button>
+      <p class="sync-feedback" role="status"></p>
     </article>
     <article class="users-panel capture-card" id="cvc-disponibilidade">
       <h2>CVC · Disponibilidade</h2>
       <p class="capture-status" role="status" aria-live="polite">Consultando…</p>
       <p class="capture-last"></p><div class="capture-details"></div>
-
+      <form id="cvc-map-form">
+        <label for="cvc-map-file">Arquivo de disponibilidade CVC (.json)</label>
+        <input id="cvc-map-file" type="file" accept=".json,application/json" required>
+        <button class="primary-button" type="submit">Enviar disponibilidade</button>
+        <p class="sync-feedback" role="status"></p>
+      </form>
     </article>
     <article class="users-panel capture-card" id="juniper-reservas">
       <h2>Azul / Juniper · Base de conferência</h2>
       <p class="capture-status" role="status" aria-live="polite">Consultando…</p>
       <p class="capture-last"></p><div class="capture-details"></div>
-
+      <details class="channel-report-upload"><summary>Enviar relatórios da nuvem</summary>
+      <form data-channel-reports="juniper">
+        <label for="juniper-reports">Manifesto, relatórios XLS e evidências da captura</label>
+        <input id="juniper-reports" type="file" multiple required accept=".json,.xls,.png">
+        <button type="submit" class="primary-button">Validar e enviar lote</button>
+        <p class="report-feedback" role="status"></p>
+      </form></details>
+      <button class="primary-button" type="button" data-sync-channel="juniper">Conferir última captura arquivada</button>
+      <p class="sync-feedback" role="status"></p>
     </article>
     <article class="users-panel capture-card" id="juniper-disponibilidade">
       <h2>Azul / Juniper · Disponibilidade</h2>
