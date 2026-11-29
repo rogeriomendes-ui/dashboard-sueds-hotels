@@ -68,6 +68,18 @@ test('esgotamento conserva a tarifa registrada ou exibe a projeção da própria
   assert.equal(premium.levelLabel,'Manter');
   assert.equal(premium.proposed.luxo,null);
 });
+test('Suíte esgotada do Plaza recupera a grade do nível que corresponde à tarifa mantida',()=>{
+  const date='2026-12-02',d=fixture(),soldOut={...kpiDay(100),date};
+  Object.assign(d.periods[0],{inicio:'2026-12-01',fim:'2026-12-31'});
+  d.catalog.periods={'2026-12-01':0};
+  d.catalog.bases[0].grids[0].suite=[1301,1301,1822,2342];
+  d.rates[date]={web:{suite:1431.10}};
+  const quote=()=>simple.night(d,hotel,soldOut,'WEB Café');
+  assert.equal(quote().band.suite,'Manter');
+  assert.deepEqual({...quote().adults.suite},{1:143110,2:143110,3:200420,4:257620});
+  d.rates[date].web.suite=1431.11;
+  assert.equal(quote().adults.suite,null);
+});
 test('Plaza flutua cada categoria pela ocupação KPI e aceita captura parcial',()=>{
   const reading={...day,roomTypes:[
     {code:'STD',apartments:89,occupied:46,available:53},

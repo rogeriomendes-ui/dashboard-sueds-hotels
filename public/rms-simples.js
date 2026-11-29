@@ -99,8 +99,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
     if(!period)return null;
     const weekday=(new Date(date+'T12:00:00Z').getUTCDay()+6)%7;
     const band=typeof tariff.band==='string'?tariff.band:tariff.band?.[room];
-    const pct=Number(/^\+([\d.]+)%/.exec(band||'')?.[1]);
-    if(!Number.isFinite(pct))return null;
+    let pct=Number(/^\+([\d.]+)%/.exec(band||'')?.[1]);
     const grid={};
     let read;
     if(hotel.code==='PLAZA'){
@@ -108,11 +107,18 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
       const base=period.base_origem?cat?.bases.find(b=>b.name===period.base_origem):cat?.bases[cat.periods[period.inicio]];
       if(!base)return null;
       read=pax=>cat.edits?.[JSON.stringify([base.name,plan,room,pax,weekday])]??base.grids[plan]?.[room]?.[pax-1];
+      if(band==='Manter'){
+        const matching=new Set(base.levels.map(level=>level.pct).filter(percent=>
+          Number.isFinite(percent) && Math.round(read(2)*(100+percent))===current));
+        if(matching.size!==1)return null;
+        pct=[...matching][0];
+      }
     }else{
       const name=period.base_origem||baseAliases[hotel.code]?.[period.nome]||period.nome;
       const base=data.hotelBases?.bases.get(normalize(name));
       read=pax=>base?.prices.get(plan+'|'+weekday+'|'+room+'|'+pax);
     }
+    if(!Number.isFinite(pct))return null;
     for(const pax of [1,2,3,4]){
       const value=read(pax);
       if(value>0)grid[pax]=Math.round(value*(100+pct));
