@@ -9,7 +9,7 @@ export const properties = {
   "CASAS SUEDS ARRAIAL": null
 };
 export function validPeriod(start, end) {
-  const valid = v => /^202[67]-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v;
+  const valid = v => /^\d{4}-\d\d-\d\d$/.test(v) && v >= "2026-01-01" && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v;
   return valid(start) && valid(end) && start <= end;
 }
 

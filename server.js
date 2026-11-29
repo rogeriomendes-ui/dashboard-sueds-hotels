@@ -3903,11 +3903,11 @@ function biReportsDateRange(query = {}, defaultPeriod = null) {
   return start <= end ? { start, end } : fallback;
 }
 
-function biReportsDateKeys(start, end) {
+function biReportsDateKeys(start, end, maxDays = 731) {
   const keys = [];
   const current = new Date(`${start}T12:00:00Z`);
   const finish = new Date(`${end}T12:00:00Z`);
-  while (current <= finish && keys.length < 731) {
+  while (current <= finish && keys.length < maxDays) {
     keys.push(current.toISOString().slice(0, 10));
     current.setUTCDate(current.getUTCDate() + 1);
   }
@@ -4624,7 +4624,12 @@ function parseOccupancyRoomTypes(value) {
 }
 
 function buildKpiOccupancyMap(sourceRows = [], query = {}) {
-  const period = biReportsDateRange(query, biReportsDefaultKpiPeriod());
+  const fallback = biReportsDefaultKpiPeriod();
+  const validDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value))
+    && new Date(value).toISOString().slice(0, 10) === value;
+  const start = validDate(query.start) ? query.start : fallback.start;
+  const end = validDate(query.end) ? query.end : fallback.end;
+  const period = start <= end ? { start, end } : fallback;
   const requestedHotel = comparableKey(biReportsHotelLabel(query.hotel || ""));
   const hotels = [...new Map([...BI_REPORTS_HOTEL_INVENTORY.values()].map((item) => [item.label, item])).values()];
   const readings = new Map();
@@ -4633,7 +4638,7 @@ function buildKpiOccupancyMap(sourceRows = [], query = {}) {
     const date = String(row[1] || "").trim();
     const apartments = Number(row[2]), occupied = Number(row[3]), available = Number(row[4]);
     const capturedAt = String(row[5] || "").trim();
-    if (!inventory || !/^202[67]-\d{2}-\d{2}$/.test(date) || date < period.start || date > period.end) continue;
+    if (!inventory || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date < "2026-01-01" || date < period.start || date > period.end) continue;
     if (![apartments, occupied, available].every(Number.isInteger)
       || apartments <= 0 || occupied < 0 || occupied + available > apartments || !/^\d{4}-\d{2}-\d{2}T/.test(capturedAt)) continue;
     const key = `${inventory.label}|${date}`;
@@ -4646,7 +4651,7 @@ function buildKpiOccupancyMap(sourceRows = [], query = {}) {
   const occupancy = selected.map((item) => ({
     hotel: item.label,
     apartments: item.apartments,
-    days: biReportsDateKeys(period.start, period.end).map((date) => {
+    days: biReportsDateKeys(period.start, period.end, 1096).map((date) => {
       const reading = readings.get(`${item.label}|${date}`);
       return reading ? { date, capturedAt: reading.capturedAt, apartments: reading.apartments, occupied: reading.occupied,
         available: reading.available, maintenance: reading.maintenance,
@@ -4667,7 +4672,7 @@ function buildKpiOccupancyMap(sourceRows = [], query = {}) {
 function availabilityAlertsPayload(sourceRows = []) {
   const start = todayKey();
   const end = sourceRows.slice(1).map((row) => String(row[1] || ""))
-    .filter((date) => /^202[67]-\d{2}-\d{2}$/.test(date) && date >= start)
+    .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= start)
     .sort()
     .at(-1) || start;
   const payload = buildKpiOccupancyMap(sourceRows, { start, end });
@@ -10136,7 +10141,7 @@ async function handleRequest(req, res) {
       if (req.method !== "GET") return json(res, 405, { ok: false, error: "method_not_allowed" });
       const query = {
         start: url.searchParams.get("start") || "",
-        end: url.searchParams.get("end") || "2027-12-31",
+        end: url.searchParams.get("end") || "2028-12-31",
         hotel: url.searchParams.get("hotel") || ""
       };
       const rows = await getSheetValues(KPI_OCCUPANCY_RANGE).catch((error) => {
