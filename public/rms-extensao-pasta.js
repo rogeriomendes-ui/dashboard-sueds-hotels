@@ -3,14 +3,47 @@
   const status = document.getElementById('omniDownloadStatus');
   const progress = document.getElementById('omniProgress');
   const progressText = progress.querySelector('[role=status]');
+  const bar = progress.querySelector('progress');
+  const duration = document.getElementById('omniDuration');
+  const clockKey = 'rms.omnibees.duracao';
+  let clock;
+  try { clock = JSON.parse(sessionStorage.getItem(clockKey)); } catch {}
+  let tick;
   let dismissTimer;
+  let showingJob = false;
+  function renderDuration() {
+    const seconds = Math.max(0, Math.floor(((clock.end || Date.now()) - clock.start) / 1000));
+    const parts = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
+    duration.textContent = 'Tempo total: ' + parts.map(n => String(n).padStart(2, '0')).join(':');
+  }
   function scheduleDismissal() {
     clearTimeout(dismissTimer);
-    if (progressText.textContent.includes('Atualização concluída.')) {
+    clearInterval(tick);
+    duration.hidden = true;
+    if (progress.hidden || !bar.hasAttribute('value')) {
+      if (showingJob) {
+        clock = null;
+        try { sessionStorage.removeItem(clockKey); } catch {}
+      }
+      showingJob = false;
+      return;
+    }
+    showingJob = true;
+    const complete = bar.value === bar.max;
+    if (!clock?.start || (clock.end && !complete)) clock = {start: Date.now()};
+    if (complete && !clock.end) clock.end = Date.now();
+    try { sessionStorage.setItem(clockKey, JSON.stringify(clock)); } catch {}
+    duration.hidden = false;
+    renderDuration();
+    if (complete) {
       dismissTimer = setTimeout(() => { progress.hidden = true; }, 6000);
+    } else {
+      tick = setInterval(renderDuration, 1000);
     }
   }
-  new MutationObserver(scheduleDismissal).observe(progressText, {childList: true, subtree: true, characterData: true});
+  const observer = new MutationObserver(scheduleDismissal);
+  observer.observe(progressText, {childList: true, subtree: true, characterData: true});
+  observer.observe(progress, {attributes: true, attributeFilter: ['hidden']});
   scheduleDismissal();
   const folderName = 'Tarifas Sueds 0.4.6';
   const files = ['background.js', 'calendario.js', 'ponte.js', 'popup.html', 'popup.js', 'manifest.json'];
