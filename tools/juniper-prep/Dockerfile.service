@@ -1,0 +1,14 @@
+# Build context: the explicit source-only package described in SERVICE-RELEASE.md.
+FROM vcr.vercel.com/sueds1/sueds-capturas-piloto/capture@sha256:110adbcd3cfe395121a9202c6c9c72a957817f898da7316e5c0559a7c758753d
+USER root
+WORKDIR /app/omnibees-import
+RUN echo '536545dfb1294272f780c949abda87cad70852452eb6e76dc797569a0e1cc95e  src/dot-channel-reports.cjs' | sha256sum -c - \
+ && echo '3d1221433eba976cddc527c9fee47666b0f86f312c668a02cce737eb72a1534c  src/juniper-archive.cjs' | sha256sum -c - \
+ && echo 'cab6e2576970a90026f10d013b2b90acd2c30c825f49d35951c80773b7374c38  src/juniper-conference.cjs' | sha256sum -c - \
+ && echo '615a7f614c563932321edef8441652e9acd7ed7ea9e9ed0a226b5cef44c7780a  channels/tools/normalize_juniper_local.py' | sha256sum -c -
+COPY src/dot-channel-reports.cjs src/juniper-archive.cjs src/juniper-conference.cjs src/juniper-hotel-batch.cjs src/juniper-publication-guard.cjs ./src/
+COPY normalizers/normalize_juniper_local.py normalizers/normalize_juniper_xls.py ./channels/tools/
+RUN node --check src/dot-channel-reports.cjs \
+ && node -e "require('./src/omnibees-integration.cjs'); require('./src/juniper-archive.cjs'); require('./channels/src/juniper.cjs')"
+WORKDIR /app
+USER node

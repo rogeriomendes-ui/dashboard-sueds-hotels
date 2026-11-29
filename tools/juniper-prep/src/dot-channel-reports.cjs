@@ -110,7 +110,8 @@ async function completeJuniperHotels(plan, files, collector, dir, prefix, archiv
       check(/\bSin reservas\b/i.test(evidence.footer) && evidence.hotel === e.hotel &&
         evidence.lineFilter === e.lineFilter && evidence.period?.from === e.queryPeriod.from &&
         evidence.period?.to === e.queryPeriod.to);
-      captures.push({...e,records:[]});
+      captures.push({...e,records:[],sourceRows:0,inputRows:0,excludedRows:0,controls:{},
+        start:e.period.from.split('-').reverse().join('/'),end:e.period.to.split('-').reverse().join('/')});
       return {verifiedEmpty:true,inputRows:0,records:[]};
     }
     check(uploaded.has(e.file) && !used.has(e.file) && e.file === path.basename(e.file));
@@ -123,9 +124,18 @@ async function completeJuniperHotels(plan, files, collector, dir, prefix, archiv
   if (plan.expectedCounts) check(plan.expectedCounts.sourceRows === counts.sourceRows &&
     plan.expectedCounts.reservations === counts.reservations);
   const asOf = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date(capturedAt));
-  const result = collector.publish(captures,dir,asOf,path.join(dir,'base.sqlite'));
-  check(result.verified === true && result.from === period.from && result.to === period.to &&
-    result.found === counts.sourceRows && result.reservations === counts.reservations);
+  // The legacy collector validates consecutive periods per state, not per hotel.
+  // Verify each hotel's complete coverage in its own disposable SQLite database;
+  // passing all hotels together would report overlapping periods and collide on
+  // the legacy (period, state, line) primary key.
+  for (const [index, [hotel, expected]] of Object.entries(counts.hotels).entries()) {
+    if (expected.rows === 0) continue; // Empty evidence was validated by prepare.
+    const hotelDir = path.join(dir, 'hotel-'+index);
+    await fs.mkdir(hotelDir);
+    const result = collector.publish(captures.filter(c => c.hotel === hotel),hotelDir,asOf,path.join(hotelDir,'base.sqlite'));
+    check(result.verified === true && result.from === period.from && result.to === period.to &&
+      result.found === expected.rows && result.reservations === expected.reservations);
+  }
   const records = captures.flatMap(c => c.records.map(r=>({hotel:r.hotel,code:r.code,status:r.state,
     lineStatus:r.lineState,saleDate:r.sold,checkin:r.checkin,checkout:r.checkout,guest:r.guest})));
   return publish({source:'juniper',format:'juniper-hotel-v1',verified:true,requestId:prefix,capturedAt:new Date(capturedAt).toISOString(),

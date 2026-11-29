@@ -1,6 +1,6 @@
 # Uso pelo Dot
 
-**Estado:** implementação local concluída e testes aprovados; ainda não instalada no Portal de produção.
+**Estado:** Portal publicado pelo PR 96. O serviço de importação foi corrigido e testado com seu coletor real, mas ainda aguarda preview e aprovação da versão atual. Não iniciar envio operacional até a publicação do serviço. Consulte SERVICE-RELEASE.md.
 
 Depois da instalação da versão revisada:
 
@@ -20,7 +20,7 @@ Não alterar a agenda das 9h30 ou excluir os originais como parte da instalaçã
 
 ## Instalação pendente
 
-- Portal: publicar os quatro arquivos alterados em api/lib/public e o novo public/juniper-import-guard.js.
+- Portal: publicado pelo PR 96, commit 1214c2d.
 - Serviço: integrar src/dot-channel-reports.cjs, juniper-hotel-batch.cjs, juniper-conference.cjs e juniper-archive.cjs no diretório efetivamente usado. Copiar **public/juniper-import-guard.js** para **juniper-publication-guard.cjs** nesse diretório; o shim de tools é somente para testes locais.
 - Manter os normalizadores inglês/espanhol já homologados e as dependências reais do coletor/reconciliador.
 - Validar contra a imagem exata do serviço, sem remover autenticação, proteção de deployment ou restrição de ambiente.
