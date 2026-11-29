@@ -312,7 +312,11 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
       el('updateOmnibees').onclick=async()=>{
         const dialog=el('omnibeesTest'),next=el('omniNext'),msg=el('omniHelp');
         const options=el('omniDateOptions'),dates=el('omniDates');
-        const baseline=el('omniBaseline');
+        const baseline=el('omniBaseline'),progress=el('omniProgress');
+        const bar=progress.querySelector('progress'),progressStatus=progress.querySelector('[role=status]');
+        if(bar.hasAttribute('value')&&bar.value===bar.max)progress.hidden=true;
+        let stopWaiting=()=>{};
+
         baseline.replaceChildren();baseline.disabled=true;
         el('omniHotel').textContent='Hotel selecionado: '+hotel.name;
         dialog.showModal();
@@ -320,6 +324,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
         mode.value='changes';
         let sequence=0;
         async function load(selected){
+          stopWaiting();
           const seq=++sequence,initial=mode.value!=='changes',verify=mode.value==='verify';
           el('omniModeHelp').textContent=verify?'Confira os preços por adulto e registre o status. Diferenças ficam pendentes, sem alterar tarifas.':'Envie as tarifas WEB vigentes após flutuação, inclusive reduções.';
           const live=()=>seq===sequence&&isCurrent()&&dialog.open&&dialog.onclose===close;
@@ -369,6 +374,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
           if(!live())return;
           const nights=[...new Set(items.map(i=>i.date))].sort();
           function updateSelection(){
+            stopWaiting();
             delete dialog.dataset.lote;delete dialog.dataset.conferencia;
             next.disabled=true;
             const selected=new Set(Array.from(options.querySelectorAll('input:checked'),input=>input.value));
@@ -420,11 +426,33 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
           dates.hidden=!nights.length;
           options.onchange=updateSelection;
           updateSelection();
-          next.onclick=()=>{msg.textContent='Iniciando a atualização neste painel. Se o progresso não aparecer, atualize a extensão para 0.4.1 e recarregue a página.';};
+          next.onclick=()=>{
+            stopWaiting();
+            const summary=msg.textContent;
+            msg.textContent='Aguardando confirmação da extensão…';
+            next.disabled=true;
+            // The extension closes this dialog after its background worker accepts the batch.
+            // A startup error is instead written to the progress card behind the open dialog.
+            const observer=new MutationObserver(()=>{
+              if(live()&&!progress.hidden&&progressStatus.textContent){
+                msg.textContent=progressStatus.textContent;
+                stopWaiting();next.disabled=false;
+              }
+            });
+            observer.observe(progressStatus,{childList:true,characterData:true,subtree:true});
+            const timer=setTimeout(()=>{
+              if(live()){
+                msg.textContent='A extensão não confirmou o início deste lote. Confira se a versão 0.4.1 está ativa no Chrome, recarregue o painel e selecione o período novamente. '+summary;
+                next.disabled=false;
+              }
+              stopWaiting();
+            },8000);
+            stopWaiting=()=>{observer.disconnect();clearTimeout(timer);stopWaiting=()=>{};};
+          };
           }catch(error){if(live())msg.textContent=error.message;}
           finally{if(live())baseline.disabled=initial||!baseline.options.length;}
         }
-        function close(){dialog.onclose=null;}
+        function close(){stopWaiting();dialog.onclose=null;}
         dialog.onclose=close;
         mode.onchange=()=>load();
         baseline.onchange=()=>load(baseline.value);
