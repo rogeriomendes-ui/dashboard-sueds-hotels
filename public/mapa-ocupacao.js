@@ -19,6 +19,17 @@
       || byId('channelOpenOnly').checked && day.available < 5 && channels.some(value => Number.isFinite(value) && value > 0);
   }
 
+  const roomAliases = new Map([
+    ['STANDARD', 'STD'], ['SUITE STANDARD', 'STD'], ['LUXO', 'LX'], ['SUITE MASTER', 'MAS'],
+    ['SUITE JUNIOR', 'JNR'], ['SUITE DELUXE', 'DLX'], ['SUITE DELUXE QUADRUPLA', 'QDL']
+  ]);
+  function highlightExcess(cell, channel, kpi) {
+    if (Number.isSafeInteger(channel) && channel > 0 && Number.isSafeInteger(kpi) && channel > kpi) {
+      cell.classList.add('channel-risk');
+      cell.title += ' · Acima da disponibilidade no KPI: ' + kpi;
+    }
+  }
+
   function render(hotels) {
     hotels = hotels.map((item) => ({ ...item, days: (item.days || []).filter(matchesAvailability) })).filter((item) => item.days.length);
     if (!hotels.length || !hotels.some((item) => item.days?.some((day) => day.available != null || day.channels?.omnibees || day.channels?.juniper || day.channels?.cvc))) { map.textContent = availabilityFilters.some(input => input.checked) ? 'Nenhuma data atende aos filtros selecionados.' : 'Sem dados de ocupação do KPI para este período.'; return; }
@@ -59,8 +70,8 @@
           if (Number.isSafeInteger(reading?.available)) {
             td.title = `${label} · ${day.date} · Disponíveis: ${reading.available}` + (reading.stopSales ? ` · SS em ${reading.stopSales} categoria(s); cupo original: ${reading.rawAvailable}.` : '');
             if (reading.stopSales && reading.available === 0) { const ss = document.createElement('small'); ss.textContent = ' SS'; td.append(ss); }
-            if (day.available != null && day.available <= 0 && reading.available > 0) td.className = 'channel-risk';
-            else if (day.available > 3 && reading.available === 0) td.className = 'channel-empty';
+            highlightExcess(td, reading.available, day.available);
+            if (day.available > 3 && reading.available === 0) td.className = 'channel-empty';
           } else td.title = 'Sem captura do canal para este hotel/data.';
           tr.append(td);
         }
@@ -101,6 +112,8 @@
         headingRow.insertCell().colSpan = days.length;
         detailRowsCvc.push(headingRow);
         for (const category of categories) {
+          const roomName = category.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim().replace(/^APARTAMENTO\s+/, '');
+          const code = roomAliases.get(roomName) || roomName;
           const row = tbody.insertRow();
           row.hidden = true;
           row.className = 'channel-row cvc-rate-room';
@@ -114,6 +127,7 @@
             const td = row.insertCell();
             td.textContent = displayNumber(value);
             td.title = [name, category, days[i].date, value == null ? 'Sem valor na consulta' : value + ' aptos carregados'].join(' · ');
+            highlightExcess(td, value, days[i].roomTypes?.find(type => type.code === code)?.available);
           }
           detailRowsCvc.push(row);
         }
