@@ -43,12 +43,12 @@
           cells((day) => displayNumber(day.roomTypes?.find((type) => type.code === code)?.[metric]))
         }</tr>`
       ).join("");
-      return `<article class="occupancy-hotel"><h2>${safe(item.hotel)} · ${integer.format(item.apartments)} apartamentos</h2><div class="occupancy-scroll"><table class="occupancy-table"><thead><tr><th class="occupancy-row-label">Mês</th>${days.map((day) => `<th class="occupancy-month">${safe(month.format(date(day.date)).replace(".", "").slice(0, 3))}</th>`).join("")}</tr><tr><th class="occupancy-row-label">Dia</th>${days.map((day) => `<th class="occupancy-day"><b>${safe(day.date.slice(8))}</b><small>${safe(weekday.format(date(day.date)).replace(".", ""))}</small></th>`).join("")}</tr></thead><tbody>${detailRows("UHs", "apartments")}${detailRows("Ocup.", "occupied")}${detailRows("Disp.", "available")}<tr><th class="occupancy-row-label">UHs</th>${cells((day) => displayNumber(day.apartments))}</tr><tr><th class="occupancy-row-label">Manutenção</th>${cells((day) => displayNumber(day.maintenance))}</tr><tr><th class="occupancy-row-label">Ocupados</th>${cells((day) => displayNumber(day.occupied))}</tr><tr><th class="occupancy-row-label">Disponíveis</th>${cells((day) => displayNumber(day.available), (day) => day.available == null ? "" : day.available < 0 ? "occupancy-over" : day.available <= 3 ? "occupancy-low" : "")}</tr><tr><th class="occupancy-row-label">Ocupação</th>${cells((day) => day.rate == null ? "—" : `${integer.format(day.rate)}%`, "occupancy-rate")}</tr></tbody></table></div></article>`;
+      return `<article class="occupancy-hotel"><h2>${safe(item.hotel)} · ${integer.format(item.apartments)} apartamentos</h2><div class="occupancy-scroll"><table class="occupancy-table"><thead><tr><th class="occupancy-row-label">Mês</th>${days.map((day) => `<th class="occupancy-month">${safe(month.format(date(day.date)).replace(".", "").slice(0, 3))}</th>`).join("")}</tr><tr><th class="occupancy-row-label">Dia</th>${days.map((day) => `<th class="occupancy-day"><b>${safe(day.date.slice(8))}</b><small>${safe(weekday.format(date(day.date)).replace(".", ""))}</small></th>`).join("")}</tr></thead><tbody>${detailRows("UHs", "apartments")}${detailRows("Ocup.", "occupied")}${detailRows("Disp.", "available")}<tr data-metric="summary"><th class="occupancy-row-label">UHs</th>${cells((day) => displayNumber(day.apartments))}</tr><tr data-metric="summary"><th class="occupancy-row-label">Manutenção</th>${cells((day) => displayNumber(day.maintenance))}</tr><tr data-metric="summary"><th class="occupancy-row-label">Ocupados</th>${cells((day) => displayNumber(day.occupied))}</tr><tr><th class="occupancy-row-label">Disponíveis</th>${cells((day) => displayNumber(day.available), (day) => day.available == null ? "" : day.available < 0 ? "occupancy-over" : day.available <= 3 ? "occupancy-low" : "")}</tr><tr><th class="occupancy-row-label">Ocupação</th>${cells((day) => day.rate == null ? "—" : `${integer.format(day.rate)}%`, "occupancy-rate")}</tr></tbody></table></div></article>`;
     }).join("");
     map.querySelectorAll('.occupancy-hotel').forEach((article, index) => {
       const days = hotels[index].days;
-      for (const [metric, label] of [['apartments', 'UHs'], ['occupied', 'Ocupados'], ['available', 'Disp.']]) {
-        const rows = article.querySelectorAll(`.occupancy-detail[data-metric="${metric}"]`);
+      for (const [metric, label] of [['apartments', 'UHs'], ['occupied', 'Ocupados'], ['available', 'Disp.'], ['summary', 'Resumo de UHs']]) {
+        const rows = article.querySelectorAll(`tr[data-metric="${metric}"]`);
         if (!rows.length) continue;
         const header = document.createElement('tr');
         const cell = document.createElement('th');
@@ -58,7 +58,7 @@
         const setExpanded = expanded => {
           toggle.textContent = expanded ? '−' : '+';
           toggle.setAttribute('aria-expanded', String(expanded));
-          toggle.setAttribute('aria-label', `${expanded ? 'Retrair' : 'Expandir'} ${label} por categoria de ${hotels[index].hotel}`);
+          toggle.setAttribute('aria-label', `${expanded ? 'Retrair' : 'Expandir'} ${label} de ${hotels[index].hotel}`);
           rows.forEach(row => { row.hidden = !expanded; });
         };
         setExpanded(metric === 'available');
