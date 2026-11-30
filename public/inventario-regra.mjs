@@ -23,9 +23,9 @@ export function revisar(rows, hotel, start, end) {
     if (r.hotel !== hotel || r.date < start || r.date > end || seen.has(key) || !expected.has(r.code) ||
         r.status !== "Captura disponível" || !Number.isFinite(Date.parse(r.capturedAt)) ||
         !Number.isSafeInteger(r.capacity) || r.capacity < 0 ||
-        !Number.isSafeInteger(r.available) || r.available < 0 || r.available > r.capacity ||
+        !Number.isSafeInteger(r.available) || r.available > r.capacity ||
         !Number.isInteger(r.percentualOmnibees ?? 80) || (r.percentualOmnibees ?? 80)<0 || (r.percentualOmnibees ?? 80)>100 ||
-        r.targetAvailable !== Math.floor(r.available * (r.percentualOmnibees ?? 80) / 100) || r.targetOccupied !== r.capacity - r.targetAvailable) {
+        r.targetAvailable !== Math.floor(Math.max(0, r.available) * (r.percentualOmnibees ?? 80) / 100) || r.targetOccupied !== r.capacity - r.targetAvailable) {
       return "Confira a captura e as categorias em " + r.date + ".";
     }
     seen.add(key);

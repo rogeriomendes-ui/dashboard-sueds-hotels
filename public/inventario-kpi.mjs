@@ -11,7 +11,7 @@ export function linhasInventario(occupancy, percentuais=padrao) {
       const types = day.roomTypes || [];
       const codes = new Set(types.map(type => type.code));
       const complete = types.length > 0 && codes.size === types.length &&
-        types.every(type => Number.isInteger(type.available) && type.available >= 0 &&
+        types.every(type => Number.isInteger(type.available) && Number.isSafeInteger(type.apartments) && type.apartments >= 0 &&
           type.available <= type.apartments) &&
         types.reduce((sum, type) => sum + type.apartments, 0) === day.apartments;
       const categoryAvailable = complete ? types.reduce((sum, type) => sum + type.available, 0) : null;
@@ -19,13 +19,14 @@ export function linhasInventario(occupancy, percentuais=padrao) {
       const status = !types.length ? "Sem captura por categoria" :
         !complete ? "Conferir totais e categorias" : !stamp ? "Captura sem horário" : "Captura disponível";
       for (const type of types.length ? types : [null]) {
+        const distributable = complete ? Math.max(0, type.available) : 0;
         rows.push({ hotel, date: day.date, code: type?.code ?? null,
           capacity: type?.apartments ?? null, available: type?.available ?? null,
           percentualOmnibees:percentuais.omnibees,
-          juniper: complete && stamp ? Math.floor(type.available * percentuais.juniper / 100) : null,
-          cvc: complete && stamp ? Math.floor(type.available * percentuais.cvc / 100) : null,
-          targetAvailable: complete && stamp ? Math.floor(type.available * percentuais.omnibees / 100) : null,
-          targetOccupied: complete && stamp ? type.apartments - Math.floor(type.available * percentuais.omnibees / 100) : null,
+          juniper: complete && stamp ? Math.floor(distributable * percentuais.juniper / 100) : null,
+          cvc: complete && stamp ? Math.floor(distributable * percentuais.cvc / 100) : null,
+          targetAvailable: complete && stamp ? Math.floor(distributable * percentuais.omnibees / 100) : null,
+          targetOccupied: complete && stamp ? type.apartments - Math.floor(distributable * percentuais.omnibees / 100) : null,
           capturedAt: stamp, status,
           ...(complete && categoryAvailable !== day.available ? {categoryAvailable,hotelAvailable:day.available} : {}) });
       }
