@@ -38,16 +38,18 @@
       const cells = (get, css = "") => days.map((day) => `<td class="${typeof css === "function" ? css(day) : css}">${safe(get(day))}</td>`).join("");
       const categories = [...new Set(days.flatMap((day) => (day.roomTypes || []).map((type) => type.code)))];
       const names = new Map([["STD", "Standard"], ["LX", "Luxo"], ["MAS", "Suíte"]]);
-      const detailRows = (label, metric) => categories.map((code) =>
+      const detailRows = (label, metric, format = type => displayNumber(type?.[metric])) => categories.map((code) =>
         `<tr class="occupancy-detail" data-metric="${metric}"><th scope="row" class="occupancy-row-label" title="${safe(names.get(code) || code)}">${label} · ${safe(code)}</th>${
-          cells((day) => displayNumber(day.roomTypes?.find((type) => type.code === code)?.[metric]))
+          cells((day) => format(day.roomTypes?.find((type) => type.code === code)))
         }</tr>`
       ).join("");
-      return `<article class="occupancy-hotel"><h2>${safe(item.hotel)} · ${integer.format(item.apartments)} apartamentos</h2><div class="occupancy-scroll"><table class="occupancy-table"><thead><tr><th class="occupancy-row-label">Mês</th>${days.map((day) => `<th class="occupancy-month">${safe(month.format(date(day.date)).replace(".", "").slice(0, 3))}</th>`).join("")}</tr><tr><th class="occupancy-row-label">Dia</th>${days.map((day) => `<th class="occupancy-day"><b>${safe(day.date.slice(8))}</b><small>${safe(weekday.format(date(day.date)).replace(".", ""))}</small></th>`).join("")}</tr></thead><tbody>${detailRows("UHs", "apartments")}${detailRows("Ocup.", "occupied")}${detailRows("Disp.", "available")}<tr data-metric="summary"><th class="occupancy-row-label">UHs</th>${cells((day) => displayNumber(day.apartments))}</tr><tr data-metric="summary"><th class="occupancy-row-label">Manutenção</th>${cells((day) => displayNumber(day.maintenance))}</tr><tr data-metric="summary"><th class="occupancy-row-label">Ocupados</th>${cells((day) => displayNumber(day.occupied))}</tr><tr><th class="occupancy-row-label">Disponíveis</th>${cells((day) => displayNumber(day.available), (day) => day.available == null ? "" : day.available < 0 ? "occupancy-over" : day.available <= 3 ? "occupancy-low" : "")}</tr><tr><th class="occupancy-row-label">Ocupação</th>${cells((day) => day.rate == null ? "—" : `${integer.format(day.rate)}%`, "occupancy-rate")}</tr></tbody></table></div></article>`;
+      const roomRate = type => Number.isFinite(type?.occupied) && type.apartments > 0
+        ? integer.format(type.occupied / type.apartments * 100) + '%' : '—';
+      return `<article class="occupancy-hotel"><h2>${safe(item.hotel)} · ${integer.format(item.apartments)} apartamentos</h2><div class="occupancy-scroll"><table class="occupancy-table"><thead><tr><th class="occupancy-row-label">Mês</th>${days.map((day) => `<th class="occupancy-month">${safe(month.format(date(day.date)).replace(".", "").slice(0, 3))}</th>`).join("")}</tr><tr><th class="occupancy-row-label">Dia</th>${days.map((day) => `<th class="occupancy-day"><b>${safe(day.date.slice(8))}</b><small>${safe(weekday.format(date(day.date)).replace(".", ""))}</small></th>`).join("")}</tr></thead><tbody>${detailRows("UHs", "apartments")}${detailRows("Ocup.", "occupied")}${detailRows("Disp.", "available")}<tr data-metric="summary"><th class="occupancy-row-label">UHs</th>${cells((day) => displayNumber(day.apartments))}</tr><tr data-metric="summary"><th class="occupancy-row-label">Manutenção</th>${cells((day) => displayNumber(day.maintenance))}</tr><tr data-metric="summary"><th class="occupancy-row-label">Ocupados</th>${cells((day) => displayNumber(day.occupied))}</tr><tr><th class="occupancy-row-label">Disponíveis</th>${cells((day) => displayNumber(day.available), (day) => day.available == null ? "" : day.available < 0 ? "occupancy-over" : day.available <= 3 ? "occupancy-low" : "")}</tr>${detailRows('Ocup. %', 'roomRate', roomRate)}<tr><th class="occupancy-row-label">Ocupação</th>${cells((day) => day.rate == null ? "—" : `${integer.format(day.rate)}%`, "occupancy-rate")}</tr></tbody></table></div></article>`;
     }).join("");
     map.querySelectorAll('.occupancy-hotel').forEach((article, index) => {
       const days = hotels[index].days;
-      for (const [metric, label] of [['apartments', 'UHs'], ['occupied', 'Ocupados'], ['available', 'Disp.'], ['summary', 'Resumo de UHs']]) {
+      for (const [metric, label] of [['apartments', 'UHs'], ['occupied', 'Ocupados'], ['available', 'Disp.'], ['summary', 'Resumo de UHs'], ['roomRate', 'Ocupação por tipo']]) {
         const rows = article.querySelectorAll(`tr[data-metric="${metric}"]`);
         if (!rows.length) continue;
         const header = document.createElement('tr');
@@ -120,6 +122,36 @@
           th.prepend(toggle, ' ');
         }
         article.querySelector('tbody').append(tr);
+        if (source !== 'cvc') {
+          const readings = days.map(day => day.channels?.[source]?.rooms);
+          const names = [...new Set(readings.flatMap(rooms => Object.keys(rooms || {})))];
+          if (!names.length) continue;
+          const details = names.map(name => {
+            const row = article.querySelector('tbody').insertRow();
+            row.className = 'channel-row';
+            row.hidden = true;
+            const heading = document.createElement('th');
+            heading.scope = 'row';
+            heading.className = 'occupancy-row-label';
+            heading.textContent = name;
+            row.append(heading);
+            for (const rooms of readings) {
+              row.insertCell().textContent = displayNumber(rooms && Object.hasOwn(rooms, name) ? rooms[name] : null);
+            }
+            return row;
+          });
+          const toggle = document.createElement('button');
+          toggle.type = 'button';
+          const setExpanded = expanded => {
+            toggle.textContent = expanded ? '−' : '+';
+            toggle.setAttribute('aria-expanded', String(expanded));
+            toggle.setAttribute('aria-label', (expanded ? 'Recolher' : 'Expandir') + ' categorias de ' + label + ' · ' + hotels[index].hotel);
+            details.forEach(row => { row.hidden = !expanded; });
+          };
+          setExpanded(false);
+          toggle.addEventListener('click', () => setExpanded(toggle.getAttribute('aria-expanded') === 'false'));
+          th.prepend(toggle, ' ');
+        }
       }
       for (const name of rateNames) {
         const tariffDays = days.map(day => day.channels?.cvc?.rates?.find(rate => rate.name === name));
