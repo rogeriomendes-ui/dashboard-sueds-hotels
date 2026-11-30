@@ -47,6 +47,29 @@
     }).join("");
     map.querySelectorAll('.occupancy-hotel').forEach((article, index) => {
       const days = hotels[index].days;
+      for (const [metric, label] of [['apartments', 'UHs'], ['occupied', 'Ocupados'], ['available', 'Disp.']]) {
+        const rows = article.querySelectorAll(`.occupancy-detail[data-metric="${metric}"]`);
+        if (!rows.length) continue;
+        const header = document.createElement('tr');
+        const cell = document.createElement('th');
+        cell.className = 'occupancy-row-label';
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        const setExpanded = expanded => {
+          toggle.textContent = expanded ? '−' : '+';
+          toggle.setAttribute('aria-expanded', String(expanded));
+          toggle.setAttribute('aria-label', `${expanded ? 'Retrair' : 'Expandir'} ${label} por categoria de ${hotels[index].hotel}`);
+          rows.forEach(row => { row.hidden = !expanded; });
+        };
+        setExpanded(metric === 'available');
+        toggle.addEventListener('click', () => setExpanded(toggle.getAttribute('aria-expanded') === 'false'));
+        cell.append(toggle, ' ' + label);
+        header.append(cell);
+        const spacer = document.createElement('td');
+        spacer.colSpan = days.length;
+        header.append(spacer);
+        rows[0].before(header);
+      }
       const excluded = name => /^(?:concorrencia|reacomodacao)\b/i.test(String(name).trim().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
       const rateNames = [...new Set(days.flatMap(day => (day.channels?.cvc?.rates || []).map(rate => rate.name)))].filter(name => !excluded(name));
       const roomNames = [...new Set(days.flatMap(day => Object.keys(day.channels?.cvc?.physicalRooms || {})))];
