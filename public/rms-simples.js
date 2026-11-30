@@ -265,6 +265,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
   async function show(data,hotel,isCurrent,refresh) {
     const el=id=>document.getElementById(id);
     el('beeMenu').hidden=true;el('plazaNotes').hidden=true;el('fluct').hidden=true;
+    el('openHistory').onclick=()=>window.openRmsHistory(hotel);
     el('panelHotel').textContent=hotel.name;
     el('simpleControls').hidden=false;
     el('nights').classList.add('simple-grid');
