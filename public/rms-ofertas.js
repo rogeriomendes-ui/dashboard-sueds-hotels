@@ -19,7 +19,7 @@ const RmsOfertas=(()=>{
 
   const date=value=>value.split('-').reverse().join('/');
   const weekdays=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
-  function show(hotel){
+  function show(hotel,hotels=[hotel]){
     const current=++version;
     const card=el('offerCard'),disclosure=card.querySelector('details'),list=el('offerList'),status=el('offerStatus');
     const dialog=el('offerDialog'),form=el('offerForm');
@@ -50,6 +50,32 @@ const RmsOfertas=(()=>{
         const item=node('label',label);
         item.append(input);parent.append(item);
         return input;
+      }
+      const hotelChoices=[];
+      if(!row){
+        const group=node('fieldset'),options=node('div');
+        group.className='offer-hotels';
+        group.append(node('legend','Hotéis da oferta'));
+        const all=node('input');all.type='checkbox';
+        if(hotels.length>1)field(group,'Selecionar todos os hotéis',all);
+        group.append(options);
+        for(const item of hotels){
+          const choice=node('input');
+          choice.type='checkbox';choice.value=item.id;choice.checked=item.id===hotel.id;
+          choice.onchange=syncSelection;
+          hotelChoices.push(field(options,item.name,choice));
+        }
+        function syncSelection(){
+          const count=hotelChoices.filter(choice=>choice.checked).length;
+          all.checked=count===hotelChoices.length;
+          all.indeterminate=count>0&&!all.checked;
+          hotelChoices[0].setCustomValidity(count?'':'Selecione pelo menos um hotel.');
+        }
+        all.onchange=()=>{
+          for(const choice of hotelChoices)choice.checked=all.checked;
+          syncSelection();
+        };
+        syncSelection();form.append(group);
       }
       function input(key,label,type='text'){
         const element=node('input');
@@ -125,9 +151,15 @@ const RmsOfertas=(()=>{
         if(dias.length)draft.dias_estadia=dias;
         else if('dias_estadia' in draft)draft.dias_estadia=null;
         try{
+          const selected=hotelChoices.filter(choice=>choice.checked).map(choice=>choice.value);
           if(row)await request('oferta_salvar',{id:row.id,gravado_em:row.gravado_em,detalhes:draft});
-          else await request('oferta_criar',{chave:key,detalhes:draft});
-          if(current===version){dialog.close();loaded=false;await load();if(!row&&loaded)status.textContent='Oferta cadastrada no Portal.';}
+          else await request('oferta_criar',{hotel_ids:selected,chave:key,detalhes:draft});
+          if(current===version){
+            dialog.close();loaded=false;await load();
+            if(!row&&loaded)status.textContent=selected.length===1
+              ?'Oferta cadastrada em '+hotels.find(item=>item.id===selected[0]).name+'.'
+              :'Oferta cadastrada em '+selected.length+' hotéis.';
+          }
         }catch(error){message.textContent=error.message;}finally{save.disabled=false;}
       };
       dialog.showModal();
@@ -169,6 +201,7 @@ const RmsOfertas=(()=>{
           const ul=node('ul');for(const value of values)ul.append(node('li',value));
           group.append(node('strong',title),ul);details.append(group);
         }
+        if(offer.derivar_da_web===true)details.append(node('p','NET e SITE seguem a derivação da tarifa WEB com desconto.'));
         for(const value of [offer.tipo,offer.noites,offer.noites_gratis,offer.desconto==null?null:offer.desconto.toLocaleString('pt-BR')+'%',offer.editavel_por]){
           tr.insertCell().textContent=value??'—';
         }

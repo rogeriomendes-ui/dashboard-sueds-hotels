@@ -154,17 +154,22 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
     const trancoso=hotel.code==='TRANCOSO';
     const hold=!trancoso&&(period?.bloqueado||occupancy>=100);
     const currentWeb=plan===0?rates?.web:null;
-    const tariff=(channel==='NET'?'Tarifa Net':'Tarifário '+channel)+' - '+regime;
+    const tariff=tariffKey((channel==='NET'?'Tarifa Net':'Tarifário '+channel)+' - '+regime);
+    const webTariff=tariffKey('Tarifário WEB - '+regime);
     const weekday=(new Date(day.date+'T12:00:00Z').getUTCDay()+6)%7;
     const covers=(periods,date)=>periods==null||periods.some(([start,end])=>start<=date&&date<=end);
-    const eligible=(data.offers||[]).filter(o=>{
+    let channelOffer=null,webOffer=null;
+    for(const o of data.offers||[]){
       const hours=o.horario_reserva;
       const withinHours=!hours||(hours[0]<=hours[1]?hours[0]<=data.saleTime&&data.saleTime<=hours[1]:data.saleTime>=hours[0]||data.saleTime<=hours[1]);
-      return o.tipo==='Desconto'&&Number.isFinite(o.desconto)&&!o.noites_gratis&&!(o.noites>1)&&withinHours&&
-        covers(o.reserva,data.today)&&covers(o.estadia,day.date)&&(!o.dias_estadia||o.dias_estadia.includes(weekday))&&
-        o.tarifarios.some(t=>tariffKey(t)===tariffKey(tariff));
-    });
-    const offer=eligible.reduce((best,o)=>!best||o.desconto>best.desconto?o:best,null);
+      if(o.tipo!=='Desconto'||!Number.isFinite(o.desconto)||o.noites_gratis||o.noites>1||!withinHours||
+        !covers(o.reserva,data.today)||!covers(o.estadia,day.date)||(o.dias_estadia&&!o.dias_estadia.includes(weekday)))continue;
+      const plans=o.tarifarios.map(tariffKey);
+      if(plans.includes(tariff)&&(!channelOffer||o.desconto>channelOffer.desconto))channelOffer=o;
+      if(plans.includes(webTariff)&&(!webOffer||o.desconto>webOffer.desconto||
+        (o.desconto===webOffer.desconto&&o.derivar_da_web===true)))webOffer=o;
+    }
+    const offer=webOffer?.derivar_da_web===true?webOffer:channelOffer;
     let vigenteWeb,levelLabel,band,reason;
     if(trancoso) {
       const code=trancosoRules.levelFor(day.date);

@@ -99,6 +99,15 @@ test('usa a mesma faixa e não acumula desconto de 40%',()=>{const n=simple.nigh
 test('calcula a proposta pela base mesmo com vigente acima da faixa',()=>{const data=fixture();data.rates[day.date].web.standard=1400;const n=simple.night(data,hotel,kpiDay(35),'SITE Café');assert.equal(n.current.standard,750);assert.equal(n.proposed.standard,450);assert.equal(n.reason.standard,"Janeiro · L0");});
 test('esgotado e overbooking mantêm valores',()=>{for(const rate of [100,110]){const n=simple.night(fixture(),hotel,kpiDay(rate),'WEB Café');assert.equal(n.proposed.standard,1000);assert.equal(n.band.standard,'Manter');}});
 test('oferta SITE não é aplicada no WEB ou NET',()=>{const data=fixture();assert.equal(simple.night(data,hotel,day,'WEB Café').proposed.standard,1150);assert.equal(simple.night(data,hotel,day,'NET Café').proposed.standard,690);});
+test('campanha WEB deriva SITE e NET uma vez, só no período elegível',()=>{
+  const data=fixture();
+  data.offers.push({tipo:'Desconto',nome:'Saldão',desconto:30,derivar_da_web:true,
+    reserva:[[data.today,data.today]],estadia:[[day.date,day.date]],tarifarios:['Tarifa WEB - Café da Manhã']});
+  const quote=group=>simple.night(data,hotel,day,group).proposed.standard;
+  assert.deepEqual(['WEB Café','SITE Café','NET Café'].map(quote),[805,603.75,483]);
+  data.today='2027-01-24';
+  assert.deepEqual(['WEB Café','SITE Café','NET Café'].map(quote),[1150,517.5,690]);
+});
 test('não inventa tarifas onde não há grade cadastrada',()=>{
   assert.equal(simple.night(fixture(),hotel,day,'WEB MAP').proposed.standard,null);
   assert.equal(simple.night(fixture(),{id:'other',code:'PREMIUM'},day,'WEB Café').current.standard,null);
