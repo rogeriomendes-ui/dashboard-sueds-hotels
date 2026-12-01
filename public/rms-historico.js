@@ -1,3 +1,7 @@
+function rmsPublicationDate(name){
+  const manual=name.split('.v3-')[1];
+  return new Date((manual||name).slice(0,24).replace(/T(\d\d)-(\d\d)-(\d\d)/,'T$1:$2:$3'));
+}
 window.openRmsHistory=async function(hotel){
   const el=id=>document.getElementById(id);
   const dialog=el('rateHistory'),list=el('historyList'),date=el('historyDate'),status=el('historyStatus');
@@ -42,7 +46,7 @@ window.openRmsHistory=async function(hotel){
   try{
     const {publications}=await read();
     for(const name of publications){
-      const stamp=new Date(name.slice(0,24).replace(/T(\d\d)-(\d\d)-(\d\d)/,'T$1:$2:$3'));
+      const stamp=rmsPublicationDate(name);
       const entry=document.createElement('details'),title=document.createElement('summary'),body=document.createElement('div');
       entry.dataset.date=stamp.toLocaleDateString('en-CA',zone);
       title.textContent=stamp.toLocaleString('pt-BR',zone)+' · Ver detalhes';

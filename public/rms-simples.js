@@ -385,8 +385,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
             if(!live())return;
             baseline.replaceChildren();
             for(const [i,name] of baselines.entries()){
-              const iso=name.slice(0,23).replace(/T(\d\d)-(\d\d)-(\d\d)/,'T$1:$2:$3')+'Z';
-              const stamp=new Date(iso).toLocaleString('pt-BR',{timeZone:'America/Bahia'});
+              const stamp=rmsPublicationDate(name).toLocaleString('pt-BR',{timeZone:'America/Bahia'});
               const beforeTest=baselines[i-1]?.includes('.teste-') && !name.includes('.teste-');
               const label=beforeTest?'Antes do ajuste de teste · ':name.includes('.teste-')?'Após o ajuste de teste · ':i===0?'Publicação anterior · ':'';
               baseline.append(new Option(label+stamp,name));
