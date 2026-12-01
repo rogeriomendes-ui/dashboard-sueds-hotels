@@ -1,6 +1,7 @@
 const RmsOfertas=(()=>{
   const el=id=>document.getElementById(id);
   let version=0;
+  let refreshing=false;
 
   function node(tag,text){
     const element=document.createElement(tag);
@@ -39,6 +40,18 @@ const RmsOfertas=(()=>{
     }
 
     el('offerAdd').onclick=()=>edit(null);
+    const refresh=el('offerRefresh'),refreshStatus=el('offerRefreshStatus');
+    refresh.disabled=refreshing;
+    refresh.onclick=async()=>{
+      if(refreshing)return;
+      refreshing=true;refresh.disabled=true;
+      refreshStatus.textContent='Recalculando as tarifas com o último mapa KPI…';
+      try{
+        const result=await request('ofertas_recalcular');
+        refreshStatus.textContent=result.changed?'Tarifas atualizadas no painel RMS.':'O painel RMS já está atualizado.';
+      }catch(error){refreshStatus.textContent=error.message;}
+      finally{refreshing=false;refresh.disabled=false;}
+    };
     function edit(row){
       el('offerDialogTitle').textContent=row?'Editar oferta':'Adicionar oferta';
       const key=row?null:crypto.randomUUID();

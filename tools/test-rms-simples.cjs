@@ -297,6 +297,42 @@ test('lote Omnibees compara somente WEB regular, inclusive mudanças exclusivas 
   assert.equal(changes(prior,make(105,10000,90,75),'2028-01-01').length,0);
 });
 
+test('Atualizar agora republica ofertas com o mesmo mapa, sem duplicar resultados',async()=>{
+  let discount=10;
+  const capture='2026-12-01T13:00:00.000Z',files=new Map();
+  const store={
+    list:async()=>({data:[...files.keys()].sort().reverse().map(name=>({name}))}),
+    download:async name=>({data:new Blob([files.get(name.split('/').at(-1))])}),
+    upload:async(name,file)=>{files.set(name.split('/').at(-1),file);return {};},
+  };
+  const source=(res,value)=>{res.statusCode=200;res.end(JSON.stringify(value));};
+  const deps={
+    './portal-auth':{json:(_,status,payload)=>({status,payload})},
+    '@supabase/supabase-js':{createClient:()=>({storage:{from:()=>store}})},
+    '../api/portal/rms':{readForPublication:(_,res)=>source(res,{...fixture(),hotels:[hotel],policies:[]})},
+    '../server':{inventoryOccupancy:async()=>({updatedAt:capture,occupancy:[{hotel:'SUEDS PLAZA',days:[{...day,capturedAt:capture}]}]})},
+    './rms-ofertas':{handle:(_,body,res)=>source(res,{ofertas:[{detalhes:{tipo:'Desconto',nome:'Oferta WEB',desconto:discount,tarifarios:['Tarifa WEB - Café da manhã'],derivar_da_web:true}}]})},
+    '../public/rms-simples':simple,
+    './rms-ajustes-noite':{rowsFor:async()=>new Map()}
+  };
+  const sandbox=vm.createContext({Buffer,process:{env:{}},module:{exports:{}},require:id=>deps[id]||require(id)});
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'../lib/rms-publicacao.js'),'utf8'),sandbox);
+  const refresh=()=>sandbox.module.exports.refreshOffers({});
+  assert.equal((await refresh()).payload.changed,true);
+  assert.equal(files.size,1);
+  discount=46;
+  assert.equal((await refresh()).payload.changed,true);
+  const name=[...files.keys()].sort().at(-1);
+  assert.match(name,/^2026-12-01T13-00-00\.000Z\.v3-/);
+  const saved=JSON.parse(require('node:zlib').gunzipSync(files.get(name)));
+  const tariffs=saved.plaza.days.find(d=>d.date===day.date).tariffs;
+  assert.equal(tariffs['WEB Café'].discount,46);
+  assert.equal(tariffs['SITE Café'].proposed.standard,465.75);
+  assert.equal(tariffs['NET Café'].proposed.standard,372.6);
+  assert.equal((await refresh()).payload.changed,false);
+  assert.equal(files.size,2);
+});
+
 test('sentido da flutuação por hotel: padrão retém, bidirecional reduz e volta a subir',()=>{
   const data=fixture(),previous={'WEB Café':simple.night(data,hotel,kpiDay(65),'WEB Café')};
   data.policies=[{hotel_id:'outro',flutuar_para_baixo:true}];

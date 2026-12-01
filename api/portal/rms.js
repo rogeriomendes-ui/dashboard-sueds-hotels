@@ -15,6 +15,10 @@ module.exports = async function rms(req, res) {
     const profile = await getProfileFromClient(client);
     if (!profile) return json(res,401,{error:"Login necessário."});
     if (!profile.rms) return json(res,403,{error:"Acesso restrito."});
+    if(req.method==="POST" && req.body?.tipo==="ofertas_recalcular"){
+      if(!/^application\/json\b/i.test(req.headers['content-type']||''))return json(res,415,{error:'Envie JSON.'});
+      return await require('../../lib/rms-publicacao').refreshOffers(res);
+    }
     if(req.method==="POST" && req.body?.tipo==="sentido_flutuacao"){
       const {hotel_id,flutuar_para_baixo}=req.body;
       if(!/^application\/json\b/i.test(req.headers["content-type"]||"") || typeof flutuar_para_baixo!=="boolean" ||
