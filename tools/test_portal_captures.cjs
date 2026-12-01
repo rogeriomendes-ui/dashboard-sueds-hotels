@@ -14,6 +14,23 @@ test('Somente administrador autenticado pode consultar ou iniciar capturas', asy
   }
 });
 const profile = async () => ({ roles: ['admin_geral'] });
+test('KPI aguarda somente o mapa e impede repetir a captura de vendas', async () => {
+  const value = { status: 'concluido-com-pendencias', finished: new Date().toISOString(), result: { mode: 'gravado', occupancy: { status: 'aguardando' } } };
+  const options = { profile, request: async (source, start) => { assert.ok(!start); return value; } };
+  const get = () => invoke(options).then(response => response.body.captures[1]);
+  assert.equal((await get()).status, 'aguardando-mapa');
+  assert.equal((await invoke(options, { method: 'POST', body: { source: 'kpi' } })).status, 409);
+  value.finished = new Date(Date.now() - 61 * 60 * 1000).toISOString();
+  assert.equal((await get()).status, 'concluido-com-pendencias');
+  value.finished = new Date().toISOString();
+  value.result.pending = 1;
+  assert.equal((await get()).status, 'concluido-com-pendencias');
+  value.result.occupancy.status = 'falhou';
+  assert.equal((await get()).result.waitingForMap, false);
+  value.status = 'concluido';
+  value.result.occupancy.status = 'atualizado';
+  assert.equal((await get()).result.occupancy, true);
+});
 test('Resumo exclui erros privados e mantém cada sistema independente', async () => {
   const result = await invoke({ profile, request: async source => {
     if (source === 'kpi') throw Error('segredo');

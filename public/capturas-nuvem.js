@@ -1,6 +1,6 @@
 (function captureAdministration() {
   const names = { deskhotel: 'DeskHotel', kpi: 'KPI Full' };
-  const labels = { executando: 'Em execução', concluido: 'Concluído', 'concluido-com-pendencias': 'Requer atenção', falhou: 'Falhou', indisponivel: 'Status indisponível' };
+  const labels = { executando: 'Em execução', 'aguardando-mapa': 'Aguardando mapa', concluido: 'Concluído', 'concluido-com-pendencias': 'Requer atenção', falhou: 'Falhou', indisponivel: 'Status indisponível' };
   const states = new Map(), pending = new Set();
   const message = document.getElementById('captureMessage');
   let loading, generation = 0;
@@ -31,10 +31,12 @@
         if (result.pending) line(`${number(result.pending)} itens precisam de revisão.`);
       } else {
         for (const [name, target] of Object.entries(result.targets || {})) line(`${name}: ${number(target.inserted)} incluídas, ${number(target.canceled)} cancelamentos reconciliados.`);
-        line(result.occupancy ? 'Mapa de ocupação atualizado.' : 'Mapa de ocupação requer conferência.');
+        if (value.status === 'aguardando-mapa') line('Vendas gravadas. O mapa de ocupação será atualizado automaticamente.');
+        else if (result.waitingForMap) line('Vendas gravadas. O mapa de ocupação ainda aguarda atualização.');
+        else line(result.occupancy ? 'Mapa de ocupação atualizado.' : 'Mapa de ocupação requer conferência.');
       }
     }
-    card.querySelector('button').disabled = pending.has(value.source) || ['executando', 'indisponivel'].includes(value.status);
+    card.querySelector('button').disabled = pending.has(value.source) || value.result?.waitingForMap === true || ['executando', 'indisponivel'].includes(value.status);
   }
   async function reload() {
     if (loading) return loading;

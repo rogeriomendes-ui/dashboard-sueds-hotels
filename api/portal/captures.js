@@ -25,12 +25,17 @@ function safeStatus(source, value) {
   const count = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
   const result = value.result || {};
   const targets = Object.fromEntries(Object.entries(result.targets || {}).filter(([name, data]) => typeof data === 'object' && (name === 'VENDA GERAL 26' || /^base kpi \d{4}$/.test(name))).map(([name, data]) => [name, { inserted: count(data.inserted), canceled: count(data.canceled) }]));
-  return { source, status: ['executando', 'concluido', 'concluido-com-pendencias', 'falhou'].includes(value.status) ? value.status : 'indisponivel',
+  const waitingForMap = source === 'kpi' && value.status === 'concluido-com-pendencias' &&
+    result.mode === 'gravado' && result.occupancy?.status === 'aguardando';
+  // After an hour, an outstanding map warrants attention even if a worker never reported its failure.
+  const recentlyQueued = Date.now() - Date.parse(value.finished) < 60 * 60 * 1000;
+  const status = ['executando', 'concluido', 'concluido-com-pendencias', 'falhou'].includes(value.status) ? value.status : 'indisponivel';
+  return { source, status: waitingForMap && recentlyQueued && !result.pending ? 'aguardando-mapa' : status,
     requestId: typeof value.requestId === 'string' ? value.requestId.slice(0, 100) : null,
     started: value.started || null, finished: value.finished || null,
     code: typeof value.code === 'string' && /^[A-Z_0-9]{1,70}$/.test(value.code) ? value.code : null,
     result: { found: count(result.found), inserted: count(result.inserted), updatedStatus: count(result.updatedStatus), updatedData: count(result.updatedData), pending: count(result.pending),
-      targets, attendants: result.attendants?.mode === 'gravado', occupancy: result.occupancy?.status === 'atualizado' } };
+      targets, attendants: result.attendants?.mode === 'gravado', occupancy: result.occupancy?.status === 'atualizado', waitingForMap } };
 }
 async function readBody(req) {
   let body = req.body;
@@ -109,6 +114,9 @@ function handler({ profile = getPortalProfile, request = cloudRequest, sync = sy
         catch (error) { return json(res,error.status === 409 ? 409 : 503,{error:'Não foi possível confirmar a carga arquivada na nuvem. Consulte a captura do canal.'}); }
       }
       try { body = await readBody(req); } catch { return json(res, 400, { error: 'Informe DeskHotel ou KPI.' }); }
+      if (body.source === 'kpi' && safeStatus('kpi', await request('kpi')).result.waitingForMap) {
+        return json(res, 409, { error: 'As vendas já foram gravadas. Aguarde a atualização automática do mapa.' });
+      }
       const value = await request(body.source, true);
       return json(res, 202, { source: body.source, requestId: value.requestId, status: value.status });
     } catch (error) {

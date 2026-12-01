@@ -5,7 +5,7 @@
 .capture-schedule, .capture-last, .capture-note { color: var(--muted); font-size: 14px; line-height: 1.6; }
 .capture-status { display: inline-block; margin: 10px 0 8px; padding: 6px 12px; border-radius: 8px; background: var(--soft); font-weight: 700; }
 .capture-status[data-state="concluido"] { color: #116846; background: #e3f4eb; }
-.capture-status[data-state="executando"] { color: #18597a; background: #e5f2fa; }
+.capture-status[data-state="executando"], .capture-status[data-state="aguardando-mapa"] { color: #18597a; background: #e5f2fa; }
 .capture-status[data-state="falhou"], .capture-status[data-state="concluido-com-pendencias"], .capture-status[data-state="indisponivel"] { color: #9c3931; background: #fcebea; }
 .capture-details { min-height: 96px; margin: 14px 0 20px; line-height: 1.6; overflow-wrap: anywhere; }
 .capture-details p { margin: 4px 0; font-size: 14px; }
