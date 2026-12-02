@@ -63,13 +63,20 @@ module.exports.readForPublication = (client,res)=>processRms(client,null,{method
 async function processRms(client,profile,req,res) {
   try {
     if (!["GET","POST"].includes(req.method)) return json(res,405,{error:"Método inválido."});
-    if (req.method === 'POST' && ['deskhotel_historico','deskhotel_previa','deskhotel_status','deskhotel_atualizar'].includes(req.body?.tipo)) {
+    if (req.method === 'POST' && ['deskhotel_lote','deskhotel_historico','deskhotel_previa','deskhotel_status','deskhotel_atualizar'].includes(req.body?.tipo)) {
       if (!validDate(req.body.noite)) return json(res,400,{error:'Data incorreta.'});
       const end=req.body.fim ?? req.body.noite;
       if (!validDate(end) || end<req.body.noite || Date.parse(end)-Date.parse(req.body.noite)>30*86400000)
         return json(res,400,{error:'Periodo invalido.'});
       if (req.body.tipo==='deskhotel_atualizar' && (!/^application\/json\b/i.test(req.headers['content-type'] || '') || !req.body.hotel || end!==req.body.noite))
         return json(res,400,{error:'Envio invalido.'});
+      if(req.body.tipo==='deskhotel_lote'){
+        const days=req.body.valores;
+        if(!/^application\/json\b/i.test(req.headers['content-type']||'') || !req.body.hotel ||
+          !days || typeof days!=='object' || Array.isArray(days) || !Object.keys(days).length ||
+          Object.keys(days).some(d=>!validDate(d) || d<req.body.noite || d>end))
+          return json(res,400,{error:'Lote invalido.'});
+      }
       return await require('../../lib/rms-deskhotel').preview(client,req.body.noite,res,req.body.hotel,req.body.tipo,end,req.body.valores,req.body.reconferir);
     }
     if(req.method==='POST' && ['bases_consultar','bases_excel','base_criar','base_salvar','base_calendario_salvar'].includes(req.body?.tipo)){

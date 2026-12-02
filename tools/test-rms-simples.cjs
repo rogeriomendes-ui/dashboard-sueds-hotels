@@ -399,17 +399,16 @@ test('envio geral compara o histórico por noite e envia somente os itens necess
     async request(action,body){
       calls.push([action,body]);
       if(action==='simulacao_publicada')return {};
-      if(action==='deskhotel_historico')return {confirmed:history};
-      assert.equal(action,'deskhotel_atualizar');
-      return {queued:1,confirmed:1,pending:1};
+      assert.equal(action,'deskhotel_lote');
+      return {queued:1,unchanged:1,observed:0,pending:1};
     }
   });
   const [,,fieldset,,end,send,,status]=modal.children;
   fieldset.children[1].children[0].checked=true;
   end.children[1].value=second;
   await send.onclick();
-  assert.deepEqual(calls.map(([action])=>action),['simulacao_publicada','deskhotel_historico','deskhotel_atualizar']);
-  assert.equal(calls[2][1].noite,second);
-  assert.deepEqual({...calls[2][1].valores},{STANDARD:10000,LUXO:12000});
-  assert.match(status.children[0].textContent,/2 tarifas confirmadas, 1 pendentes/);
+  assert.deepEqual(calls.map(([action])=>action),['simulacao_publicada','deskhotel_lote']);
+  assert.equal(calls[1][1].noite,first);
+  assert.deepEqual({...calls[1][1].valores[second]},{STANDARD:10000,LUXO:12000});
+  assert.match(status.children[0].textContent,/1 pendentes. Envios aceitos: 1/);
 });
