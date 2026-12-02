@@ -16,6 +16,7 @@ const FIELD_DEFINITIONS = {
   beachClub: { group: "Avaliação dos serviços", label: "Atendimento da equipe do Beach Club" },
   foodBreakfast: { group: "Avaliação dos restaurantes", label: "Café da manhã" },
   foodAfternoonTea: { group: "Avaliação dos restaurantes", label: "Chá da tarde" },
+  recreationTeam: { group: "Avaliação dos serviços", label: "Equipe de Recreação" },
   foodLunch: { group: "Avaliação dos restaurantes", label: "Almoço" },
   foodDinner: { group: "Avaliação dos restaurantes", label: "Jantar" }
 };
@@ -89,6 +90,7 @@ const TRANSLATIONS = {
       beachClub: "Beach Club staff service",
       foodBreakfast: "Breakfast",
       foodAfternoonTea: "Afternoon tea",
+      recreationTeam: "Recreation team",
       foodLunch: "Lunch",
       foodDinner: "Dinner"
     }
@@ -134,6 +136,7 @@ const TRANSLATIONS = {
       beachClub: "Atención del equipo del Beach Club",
       foodBreakfast: "Desayuno",
       foodAfternoonTea: "Merienda",
+      recreationTeam: "Equipo de recreación",
       foodLunch: "Almuerzo",
       foodDinner: "Cena"
     }
@@ -299,12 +302,18 @@ function normalizeLanguage(value) {
   return "pt-BR";
 }
 
-function formMeta() {
+function formMeta(now = new Date()) {
   const params = new URLSearchParams(window.location.search);
   const hotelSlug = slugFromParams();
+  let formVersion = params.get("form_version") || HOTEL_BRANDS[hotelSlug]?.formVersion || "20260719";
+  if (OPINION_FORM_20261111.isActive(hotelSlug, now)) {
+    formVersion = OPINION_FORM_20261111.version;
+  } else if (formVersion === OPINION_FORM_20261111.version && HOTEL_BRANDS[hotelSlug]) {
+    formVersion = HOTEL_BRANDS[hotelSlug].formVersion;
+  }
   return {
     hotelSlug,
-    formVersion: params.get("form_version") || HOTEL_BRANDS[hotelSlug]?.formVersion || "20260719",
+    formVersion,
     lang: normalizeLanguage(params.get("lang"))
   };
 }
@@ -411,11 +420,10 @@ function closeConfirmation() {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-async function submitOpinion(event) {
+async function submitOpinion(event, meta, config) {
   event.preventDefault();
-  const meta = formMeta();
-  const config = HOTEL_CONFIG[meta.hotelSlug];
-  const translation = TRANSLATIONS[meta.lang];
+  const lang = normalizeLanguage(byId("formLang").value);
+  const translation = TRANSLATIONS[lang];
   const guestName = byId("guestName").value.trim();
   const apartment = byId("apartment").value.trim();
   if (!guestName || !apartment) {
@@ -440,6 +448,7 @@ async function submitOpinion(event) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         ...meta,
+        lang,
         hotel: config.name,
         guestName,
         apartment,
@@ -449,7 +458,7 @@ async function submitOpinion(event) {
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || !payload.ok) {
-      throw new Error(meta.lang === "pt-BR" && payload.message ? payload.message : translation.requestFailed);
+      throw new Error(lang === "pt-BR" && payload.message ? payload.message : translation.requestFailed);
     }
 
     byId("opinionForm").hidden = true;
@@ -460,10 +469,19 @@ async function submitOpinion(event) {
   }
 }
 
+function opinionFormConfig({ hotelSlug, formVersion }) {
+  const config = HOTEL_CONFIG[hotelSlug];
+  const rollout = OPINION_FORM_20261111.hotels[hotelSlug];
+  if (!config || !rollout || formVersion !== OPINION_FORM_20261111.version) return config;
+  const fields = config.fields.filter((field) => !rollout.removedFields.includes(field));
+  if (hotelSlug === "sueds-plaza") fields.splice(fields.indexOf("foodBreakfast"), 0, "recreationTeam");
+  return { ...config, fields };
+}
+
 function init() {
   const meta = formMeta();
   const branding = HOTEL_BRANDS[meta.hotelSlug];
-  const config = HOTEL_CONFIG[meta.hotelSlug];
+  const config = opinionFormConfig(meta);
   const logo = byId("hotelLogo");
   byId("successCloseButton").addEventListener("click", closeConfirmation);
   document.querySelectorAll("[data-language]").forEach((button) => {
@@ -489,7 +507,7 @@ function init() {
   byId("formVersion").value = meta.formVersion;
   document.title = `SUEDS Hotels | Opiniário ${config.brand}`;
   applyTranslations(config, meta.lang, false);
-  byId("opinionForm").addEventListener("submit", submitOpinion);
+  byId("opinionForm").addEventListener("submit", (event) => submitOpinion(event, meta, config));
 }
 
 init();

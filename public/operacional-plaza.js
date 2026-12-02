@@ -16,7 +16,7 @@ const DETAILED_QUALITY_DESCRIPTIONS = {
   "Wi-Fi": "Questão 7",
   "Área de Lazer": "Questão 8",
   "Atendimento Beach Club": "Questão 9",
-  "A&B": "Questões 10, 11 e 12"
+  "A&B": "Avaliações dos restaurantes"
 };
 const TRANCOSO_QUALITY_DESCRIPTIONS = {
   Geral: "Questão 1 • avaliação da hospedagem",
@@ -32,7 +32,10 @@ const TRANCOSO_QUALITY_DESCRIPTIONS = {
 const HOTEL_CONFIG = {
   "sueds-plaza": {
     label: "SUEDS Plaza",
-    descriptions: DETAILED_QUALITY_DESCRIPTIONS
+    descriptions: {
+      ...DETAILED_QUALITY_DESCRIPTIONS,
+      "Equipe de Recreação": "Questão 10"
+    }
   },
   "sueds-cabralia": {
     label: "SUEDS Cabrália",
@@ -84,6 +87,7 @@ const OPINION_FIELD_LABELS = {
   foodBreakfast: "Café da manhã",
   foodAfternoonTea: "Chá da tarde",
   foodLunch: "Almoço",
+  recreationTeam: "Equipe de Recreação",
   foodDinner: "Jantar"
 };
 const state = {
