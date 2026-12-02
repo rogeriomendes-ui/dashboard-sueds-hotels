@@ -5,6 +5,33 @@ function openDeskhotelGeneral({modal,hotels,today,request,siteGroups,channelKey,
     return element;
   };
   const heading=make('h3','Atualizar DeskHotel geral');
+  const automatic=make('section');
+  const toggle=make('button','Carregando rotina diária…');toggle.type='button';toggle.disabled=true;
+  const autoStatus=make('p');autoStatus.setAttribute('role','status');
+  automatic.append(toggle,make('p','Após a primeira atualização diária do mapa, envia as tarifas SITE novas ou alteradas, com flutuações e ofertas vigentes, para todos os hotéis compatíveis. Abrange todas as noites futuras calculadas no RMS e preserva ajustes manuais e bloqueios. Ao ligar, inicia a partir de amanhã (horário de Brasília), mesmo com o painel fechado. Casas Sueds ainda não possui integração tarifária compatível.'),autoStatus);
+  let autoConfig;
+  function showAutomation(config){
+    autoConfig=config;toggle.disabled=false;
+    toggle.textContent=config.enabled?'Desligar rotina diária':'Ligar rotina diária';
+    toggle.setAttribute('aria-pressed',String(config.enabled));
+    const last=config.last;
+    autoStatus.textContent=(config.enabled?'Ligada · início em '+config.startDay:'Desligada')+
+      (last?' · Última execução: '+last.day+' · '+last.status.replaceAll('_',' '):' · Nenhuma execução registrada.');
+    if(last?.status==='executando' && Date.now()-Date.parse(last.startedAt)>900000)
+      autoStatus.append(' · Execução sem conclusão registrada; confira os envios antes de completar manualmente.');
+    for(const [hotel,result] of Object.entries(last?.hotels||{}))
+      autoStatus.append(make('span',' | '+hotel+': '+result.status.replaceAll('_',' ')+
+        ' · aceitos '+result.queued+' · sem alteração '+result.unchanged+' · já vigentes '+result.observed+
+        ' · pendentes '+result.pending+(result.error?' · '+result.error:'')));
+  }
+  toggle.onclick=async()=>{
+    toggle.disabled=true;
+    try{showAutomation(await request('deskhotel_diario',{enabled:!autoConfig.enabled}));}
+    catch(error){autoStatus.textContent=error.message;toggle.disabled=false;}
+  };
+  request('deskhotel_diario',{}).then(showAutomation).catch(error=>{
+    toggle.textContent='Rotina diária indisponível';autoStatus.textContent=error.message;
+  });
   const fieldset=make('fieldset');
   fieldset.append(make('legend','Hotéis'));
   const checks=hotels.map(hotel=>{
@@ -84,6 +111,6 @@ function openDeskhotelGeneral({modal,hotels,today,request,siteGroups,channelKey,
       dates.forEach(d=>d.input.disabled=false);validate();
     }
   };
-  modal.replaceChildren(heading,instructions,fieldset,...dates.map(d=>d.label),send,close,status);
+  modal.replaceChildren(heading,automatic,instructions,fieldset,...dates.map(d=>d.label),send,close,status);
   validate();modal.showModal();
 }
