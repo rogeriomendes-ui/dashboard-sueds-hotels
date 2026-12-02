@@ -45,9 +45,9 @@ module.exports = async function rms(req, res) {
       const {hotel_id,publication,stay}=req.body;
       if(stay!=null && (!validDate(stay)||typeof publication!=="string"))return json(res,400,{error:"Noite inválida."});
       if(typeof hotel_id!=="string" || !/^[a-f0-9-]{36}$/i.test(hotel_id))return json(res,400,{error:"Hotel inválido."});
-      const {data}=await client.from("hotels").select("id").eq("id",hotel_id).eq("status","active").is("deleted_at",null).maybeSingle().throwOnError();
+      const {data}=await client.from("hotels").select("id,code").eq("id",hotel_id).eq("status","active").is("deleted_at",null).maybeSingle().throwOnError();
       if(!data)return json(res,404,{error:"Hotel indisponível."});
-      return await require("../../lib/rms-publicacao").history(hotel_id,publication,res,stay);
+      return await require("../../lib/rms-publicacao").history(data,publication,res,stay);
     }
     if(req.method==="POST" && req.body?.tipo==="simulacao_publicada"){
       return await require("../../lib/rms-publicacao").serve(req.body.hotel_id,res,profile);
