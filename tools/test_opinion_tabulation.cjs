@@ -102,14 +102,28 @@ assert.equal(publicForm.api.formMeta(before).formVersion, oldVersion);
 assert.equal(publicForm.api.formMeta(after).formVersion, newVersion);
 const digitalFields = Array.from(publicForm.api.opinionFormConfig(publicForm.api.formMeta(after)).fields);
 assert.deepEqual(digitalFields, Array.from(script.fields(plaza,newVersion), ([key]) => key));
+const midnightHotels = new Set(['sueds-plaza', 'sueds-cabralia', 'sueds-trancoso']);
+const rollout = require('../public/opinion-form-rollout');
 for (const [hotel, {slug}] of Object.entries(script.profiles)) {
+ const startsAtMidnight = midnightHotels.has(slug);
+ assert.equal(rollout.isActive(slug, before), false, slug);
+ assert.equal(rollout.isActive(slug, after), startsAtMidnight, slug);
  publicForm.window.location.search = `?hotel=${slug}&form_version=${newVersion}`;
- assert.equal(publicForm.api.formMeta(after).formVersion, hotel === plaza ? newVersion : oldVersion);
+ assert.equal(publicForm.api.formMeta(before).formVersion, oldVersion, slug);
+ assert.equal(publicForm.api.formMeta(after).formVersion, startsAtMidnight ? newVersion : oldVersion, slug);
  for (const version of [oldVersion,newVersion]) {
    const fields = Array.from(publicForm.api.opinionFormConfig({hotelSlug:slug,formVersion:version}).fields);
    assert.deepEqual(fields, Array.from(script.fields(hotel,version), ([key]) => key));
  }
 }
+const casasSlug = 'casas-sueds-arraial';
+const beforeCasas = new Date('2026-12-04T03:00:59Z');
+const casasStart = new Date('2026-12-04T03:01:00Z');
+publicForm.window.location.search = `?hotel=${casasSlug}&form_version=${newVersion}`;
+assert.equal(rollout.isActive(casasSlug, beforeCasas), false);
+assert.equal(rollout.isActive(casasSlug, casasStart), true);
+assert.equal(publicForm.api.formMeta(beforeCasas).formVersion, oldVersion);
+assert.equal(publicForm.api.formMeta(casasStart).formVersion, newVersion);
 vm.runInContext('OPINION_FORM_20261111.hotels["sueds-premium"].startDate = "2026-12-10";', publicForm);
 const premiumStart = new Date('2026-12-10T03:00:00Z');
 publicForm.window.location.search = '?hotel=sueds-premium';

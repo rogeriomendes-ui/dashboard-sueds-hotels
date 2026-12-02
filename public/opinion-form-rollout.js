@@ -4,15 +4,21 @@ const OPINION_FORM_20261111 = {
     "sueds-plaza": { startDate: "2026-12-04", removedFields: ["foodLunch"] },
     "sueds-segundo-sol": { startDate: null, removedFields: ["foodLunch"] },
     "sueds-premium": { startDate: null, removedFields: ["foodLunch", "foodDinner"] },
-    "sueds-cabralia": { startDate: null, removedFields: [] },
-    "sueds-trancoso": { startDate: null, removedFields: [] },
-    "casas-sueds-arraial": { startDate: null, removedFields: [] }
+    "sueds-cabralia": { startDate: "2026-12-04", removedFields: [] },
+    "sueds-trancoso": { startDate: "2026-12-04", removedFields: [] },
+    "casas-sueds-arraial": { startDate: "2026-12-04", startTime: "00:01", removedFields: [] }
   },
   isActive(hotelSlug, now = new Date()) {
-    const startDate = this.hotels[hotelSlug]?.startDate;
+    const { startDate, startTime } = this.hotels[hotelSlug] || {};
     if (!startDate) return false;
-    const localDate = new Intl.DateTimeFormat("fr-CA", { timeZone: "America/Sao_Paulo" }).format(now);
-    return localDate >= startDate;
+    const timeZone = "America/Sao_Paulo";
+    const localDate = new Intl.DateTimeFormat("fr-CA", { timeZone }).format(now);
+    if (localDate !== startDate || !startTime) return localDate >= startDate;
+
+    const localTime = new Intl.DateTimeFormat("en-GB", {
+      timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+    }).format(now);
+    return localTime >= startTime;
   }
 };
 
