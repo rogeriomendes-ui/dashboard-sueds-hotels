@@ -14,7 +14,9 @@ const OPINARIOS_FOLDER_BY_HOTEL_SLUG = {
   "casas-sueds-arraial": "1wiz8oQppH3wduzqezvyg_ePsE6JxhVXD"
 };
 const OPINARIOS_OFFICIAL_FORM_VERSION = "20260729";
-const OPINARIOS_ACCEPTED_FORM_VERSIONS = ["20260719", "20260720", "20260729"];
+const OPINARIOS_NEW_FORM_VERSION = "20261111";
+const OPINARIOS_RECREATION_HEADER = "Equipe de Recreacao";
+const OPINARIOS_ACCEPTED_FORM_VERSIONS = ["20260719", "20260720", "20260729", OPINARIOS_NEW_FORM_VERSION];
 const OPINARIOS_ACTIVE_HOTEL = "TODOS";
 const OPINARIOS_UPLOAD_MAX_BYTES = 4000000;
 
@@ -103,6 +105,13 @@ OPINARIOS_FORM_PROFILES["SUEDS SEGUNDO SOL"].fields = OPINARIOS_STANDARD_RATING_
 OPINARIOS_FORM_PROFILES["SUEDS PLAZA"].fields = OPINARIOS_STANDARD_RATING_FIELDS;
 OPINARIOS_FORM_PROFILES["SUEDS PREMIUM"].fields = OPINARIOS_STANDARD_RATING_FIELDS;
 
+const OPINARIOS_PLAZA_RECREATION_FIELDS = [
+  ...OPINARIOS_STANDARD_RATING_FIELDS.slice(0, 9),
+  ["recreationTeam", OPINARIOS_RECREATION_HEADER],
+  OPINARIOS_STANDARD_RATING_FIELDS[9],
+  OPINARIOS_STANDARD_RATING_FIELDS[11]
+];
+
 const OPINARIOS_HEADERS = [
   "ID Arquivo",
   "Data Processamento",
@@ -145,7 +154,8 @@ const OPINARIOS_HEADERS = [
   "Limpeza inicial do apartamento",
   "Equipamentos / utensilios do apartamento",
   "Localizacao do apartamento",
-  "Alimentos Cha da Tarde"
+  "Alimentos Cha da Tarde",
+  OPINARIOS_RECREATION_HEADER
 ];
 
 const OPINARIOS_REVIEW_HEADERS = [
@@ -321,13 +331,13 @@ function prepararOpinariosOperacional() {
   const hotelsSheet = getOrCreateSheet_(spreadsheet, OPINARIOS_HOTELS_SHEET);
   const logSheet = getOrCreateSheet_(spreadsheet, OPINARIOS_LOG_SHEET);
 
-  ensureHeader_(opinionsSheet, OPINARIOS_HEADERS);
+  const opinionHeaders = ensureOpinionHeaders_(opinionsSheet);
   ensureHeader_(reviewSheet, OPINARIOS_REVIEW_HEADERS);
   ensureHeader_(logSheet, OPINARIOS_LOG_HEADERS);
   ensureConfig_(configSheet);
   ensureHotels_(hotelsSheet);
 
-  formatSheet_(opinionsSheet, OPINARIOS_HEADERS.length);
+  formatSheet_(opinionsSheet, opinionHeaders.length);
   formatSheet_(reviewSheet, OPINARIOS_REVIEW_HEADERS.length);
   formatSheet_(configSheet, 3);
   formatSheet_(hotelsSheet, 4);
@@ -385,7 +395,7 @@ function processarNovosOpinariosDrive_(spreadsheet) {
     throw new Error("Preencha OPINARIOS_SOURCE_FOLDER_ID na aba Config_Operacional.");
   }
 
-  ensureHeader_(opinionsSheet, OPINARIOS_HEADERS);
+  const opinionHeaders = ensureOpinionHeaders_(opinionsSheet);
   ensureHeader_(reviewSheet, OPINARIOS_REVIEW_HEADERS);
 
   const existingIds = getExistingOpinionIds_(opinionsSheet);
@@ -407,7 +417,7 @@ function processarNovosOpinariosDrive_(spreadsheet) {
     const status = extracted.status || "Pendente IA";
     const now = new Date();
 
-    const row = buildOpinionRow_(file, now, hotel, extracted, status);
+    const row = buildOpinionRow_(file, now, hotel, extracted, status, {}, opinionHeaders);
     opinionsSheet.appendRow(row);
     existingIds.add(fileId);
     inserted += 1;
@@ -475,10 +485,11 @@ function reprocessarOpinariosPorFiltro_(title, shouldProcess) {
   let processed = 0;
   let approved = 0;
   let sentToReview = 0;
-  const headerIndexes = getHeaderIndexes_(opinionsSheet);
+  const opinionHeaders = ensureOpinionHeaders_(opinionsSheet);
+  const headerIndexes = getHeaderIndexes_(opinionHeaders);
 
   for (let rowNumber = 2; rowNumber <= lastRow; rowNumber += 1) {
-    const row = opinionsSheet.getRange(rowNumber, 1, 1, OPINARIOS_HEADERS.length).getValues()[0];
+    const row = opinionsSheet.getRange(rowNumber, 1, 1, opinionHeaders.length).getValues()[0];
     const fileId = String(row[headerIndexes["ID Arquivo"]] || "").trim();
     const hotel = String(row[headerIndexes.Hotel] || "").trim() || "Nao identificado";
     const status = String(row[headerIndexes.Status] || "").trim();
@@ -489,12 +500,14 @@ function reprocessarOpinariosPorFiltro_(title, shouldProcess) {
     const extracted = analyzeOpinionImage_(file, hotel, config);
     const newStatus = extracted.status || "Revisao";
     const preservedValues = {};
-    OPINARIOS_HEADERS.forEach((header, index) => {
+    opinionHeaders.forEach((header, index) => {
       preservedValues[header] = row[index];
     });
-    const updatedRow = buildOpinionRow_(file, row[1] || new Date(), hotel, extracted, newStatus, preservedValues);
+    const updatedRow = buildOpinionRow_(
+      file, row[headerIndexes["Data Processamento"]] || new Date(), hotel, extracted, newStatus, preservedValues, opinionHeaders
+    );
 
-    opinionsSheet.getRange(rowNumber, 1, 1, OPINARIOS_HEADERS.length).setValues([updatedRow]);
+    opinionsSheet.getRange(rowNumber, 1, 1, opinionHeaders.length).setValues([updatedRow]);
     processed += 1;
 
     if (newStatus === "Aprovado") {
@@ -625,13 +638,13 @@ function analyzeOpinionImage_(file, hotel, config) {
     applyOmrRatings_(extracted, omr, hotel);
     const confidence = Number(extracted.confidence || 0);
     const minConfidence = Math.max(Number(config.OPINARIOS_MIN_CONFIDENCE || 90), 90);
-    const profile = opinionProfile_(hotel);
+    const ratingFields = opinionRatingFields_(hotel, extracted.formVersion);
     const completeness = validateOpinionCompleteness_(extracted, config, hotel);
     const acceptedVersions = getAcceptedFormVersions_(config, hotel);
     const extractedVersion = String(extracted.formVersion || "").replace(/\D/g, "");
     const versionOk = acceptedVersions.indexOf(extractedVersion) !== -1;
     const omrAutoApprove = isConfigYes_(config.OPINARIOS_OMR_AUTO_APPROVE);
-    const hasCancelledRatings = Boolean(extracted.omrOk) && Number(extracted.omrAnswered || 0) < profile.fields.length;
+    const hasCancelledRatings = Boolean(extracted.omrOk) && Number(extracted.omrAnswered || 0) < ratingFields.length;
     const hasAllExcellentRatings = hasAllExcellentOmrRatings_(extracted, hotel);
     const hasAllRecognizedRatings = hasAllRecognizedOmrRatings_(extracted, hotel);
     const confidenceOk = confidence >= minConfidence || hasCancelledRatings || hasAllExcellentRatings || hasAllRecognizedRatings;
@@ -661,7 +674,7 @@ function analyzeOpinionImage_(file, hotel, config) {
 }
 
 function validateOpinionCompleteness_(extracted, config, hotel) {
-  const ratingFields = opinionProfile_(hotel).fields;
+  const ratingFields = opinionRatingFields_(hotel, extracted.formVersion);
 
   const filled = ratingFields.filter(([field]) => String(extracted[field] || "").trim()).length;
   const missing = ratingFields
@@ -681,7 +694,7 @@ function validateOpinionCompleteness_(extracted, config, hotel) {
 }
 
 function hasAllExcellentOmrRatings_(extracted, hotel) {
-  const ratingFields = opinionProfile_(hotel).fields.map(([field]) => field);
+  const ratingFields = opinionRatingFields_(hotel, extracted.formVersion).map(([field]) => field);
 
   return Boolean(extracted && extracted.omrOk) &&
     Number(extracted.omrAnswered || 0) === ratingFields.length &&
@@ -689,14 +702,16 @@ function hasAllExcellentOmrRatings_(extracted, hotel) {
 }
 
 function hasAllRecognizedOmrRatings_(extracted, hotel) {
-  const ratingFields = opinionProfile_(hotel).fields.map(([field]) => field);
+  const ratingFields = opinionRatingFields_(hotel, extracted.formVersion).map(([field]) => field);
   return Boolean(extracted && extracted.omrOk) &&
     Number(extracted.omrAnswered || 0) === ratingFields.length &&
     ratingFields.every((field) => Boolean(normalizeRating_(extracted[field])));
 }
 
 function getAcceptedFormVersions_(config, hotel) {
-  if (opinionProfile_(hotel).slug !== "sueds-plaza") return [OPINARIOS_OFFICIAL_FORM_VERSION];
+  if (opinionProfile_(hotel).slug !== "sueds-plaza") {
+    return [OPINARIOS_OFFICIAL_FORM_VERSION, OPINARIOS_NEW_FORM_VERSION];
+  }
 
   const configuredVersions = String(config.OPINARIOS_ACCEPTED_FORM_VERSIONS || "")
     .split(",")
@@ -706,9 +721,8 @@ function getAcceptedFormVersions_(config, hotel) {
   const primaryVersion = String(config.OPINARIOS_FORM_VERSION || OPINARIOS_OFFICIAL_FORM_VERSION)
     .replace(/\D/g, "");
 
-  const versions = configuredVersions.length ? configuredVersions : [primaryVersion];
-  if (primaryVersion && versions.indexOf(primaryVersion) === -1) versions.push(primaryVersion);
-  return versions;
+  const versions = configuredVersions.length ? configuredVersions : OPINARIOS_ACCEPTED_FORM_VERSIONS;
+  return Array.from(new Set([...versions, primaryVersion, OPINARIOS_NEW_FORM_VERSION].filter(Boolean)));
 }
 
 function callOpinionOmrReader_(file, hotel, config, bytes, formVersion) {
@@ -770,17 +784,26 @@ function callOpinionOmrReader_(file, hotel, config, bytes, formVersion) {
 }
 
 function applyOmrRatings_(extracted, omr, hotel) {
-  const ratingFields = opinionProfile_(hotel).fields.map(([field]) => field);
+  const ratingFields = opinionRatingFields_(hotel, extracted.formVersion).map(([field]) => field);
+  const newForm = extracted.formVersion === OPINARIOS_NEW_FORM_VERSION;
+  const templateMatches = !newForm || omr?.layout?.templateVersion === OPINARIOS_NEW_FORM_VERSION;
+  const formActive = !newForm || omr?.formActive === true;
 
   allOpinionRatingFieldNames_().forEach((field) => {
     extracted[field] = "";
   });
 
-  if (!omr || !omr.ok) {
+  if (!omr || !omr.ok || !templateMatches || !formActive) {
     extracted.omrOk = false;
     extracted.omrAnswered = 0;
     extracted.confidence = 0;
-    extracted.reviewReason = [extracted.reviewReason, omr && omr.reviewReason ? omr.reviewReason : "OMR nao retornou leitura valida das bolinhas."]
+    let reason = omr?.reviewReason || "OMR nao retornou leitura valida das bolinhas.";
+    if (!templateMatches) {
+      reason = "OMR nao confirmou a grade da versao 20261111 para esta unidade.";
+    } else if (!formActive) {
+      reason = "Versao 20261111 aguardando ativacao para esta unidade. Avaliacoes ainda nao tabuladas.";
+    }
+    extracted.reviewReason = [extracted.reviewReason, reason]
       .filter(Boolean)
       .join(" ");
     extracted.uncertainFields = [extracted.uncertainFields, "Todas as avaliacoes"]
@@ -897,26 +920,25 @@ function callOpenAiOpinionReader_(file, hotel, config, bytes, apiKey) {
 
 function buildOpenAiOpinionPrompt_(hotel) {
   const profile = opinionProfile_(hotel);
-  const hotelCode = profile.slug.replace(/-/g, "_").toUpperCase();
-  const fieldLines = profile.fields.map(([field, label], index) => `${index + 1}. ${label} (campo ${field})`);
+  const hotelCode = profile.slug === "casas-sueds-arraial"
+    ? "CASAS_SUEDS_ARRAIAL ou SUEDS_CASAS_ARRAIAL"
+    : profile.slug.replace(/-/g, "_").toUpperCase();
   const ratingJsonLines = allOpinionRatingFieldNames_().map((field) => `  "${field}": "",`);
   return [
     `Voce esta lendo uma foto de um opiniario impresso do hotel ${hotel}.`,
     "Extraia apenas o que estiver visivel. Se um campo nao estiver legivel, use string vazia e inclua o campo em uncertainFields.",
     "Nao leia nem estime as bolinhas/circulos de avaliacao. As avaliacoes serao lidas por OMR por pixels em outra etapa.",
     "Nos campos de avaliacao do JSON, use string vazia. Foque em nome, apartamento, datas, comentarios, elogios, problemas, hotel e versao.",
-    `Formulario oficial esperado: HOTEL=${hotelCode}, FORM_VERSION=20260729, LANG=PT-BR.`,
     profile.slug === "sueds-plaza"
-      ? "Para SUEDS Plaza, as versoes anteriores 20260719 e 20260720 tambem sao aceitas."
-      : "Para este hotel, aceite somente a versao 20260729.",
+      ? "SUEDS Plaza usa as versoes 20260719, 20260720, 20260729 e 20261111. Na 20261111, a questao 10 e Equipe de Recreacao, a 11 e Cafe da Manha e a 12 e Jantar. Nao ha almoco. O campo de nome aparece como NOME."
+      : "Esta unidade tem as versoes 20260729 e 20261111. Na 20261111, o campo de nome aparece como NOME.",
     "Se houver QR Code no topo, ignore completamente seus quadrados e modulos durante a leitura dos campos.",
-    `No rodape deve aparecer HOTEL=${hotelCode} | FORM_VERSION=20260729 | LANG=PT-BR. Extraia formVersion como os 8 digitos visiveis.`,
+    `No rodape, procure HOTEL=${hotelCode} | FORM_VERSION=... | LANG=PT-BR. Copie os 8 digitos impressos de FORM_VERSION. Se nao conseguir ler, deixe formVersion vazio e registre a duvida.`,
     "Ignore linhas, textos e logotipos da grade de avaliacao. Nao use marcas do QR code ou do rodape como avaliacao.",
     "Se a foto mostrar duas fichas identicas na mesma pagina, leia apenas uma ficha preenchida. Se as duas estiverem preenchidas, registre duvida em reviewReason.",
-    `Itens oficiais do formulario ${hotel}:`,
-    ...fieldLines,
+    ...(profile.slug === "sueds-plaza" ? [] : profile.fields.map(([field, label], index) => `${index + 1}. ${label} (campo ${field})`)),
     "Leia tambem nome, numero do quarto, datas e comentarios/elogios/sugestoes quando estiverem preenchidos.",
-    "Na versao 20260729, o numero do quarto fica a direita do nome e as datas aparecem como DATA CHECK-IN e CHECK-OUT. Grave DATA CHECK-IN em entryDate e CHECK-OUT em exitDate.",
+    "Nas versoes 20260729 e 20261111, o numero do quarto fica a direita do nome e as datas aparecem como DATA CHECK-IN e CHECK-OUT. Grave DATA CHECK-IN em entryDate e CHECK-OUT em exitDate.",
     profile.slug === "sueds-trancoso"
       ? "No SUEDS Trancoso, copie o apartamento exatamente como esta escrito, com dois digitos e zero a esquerda (por exemplo: 03, 04, 08). Nunca acrescente o 1 ou o 10 impresso em outro campo; valores como 103, 104 e 108 nao sao apartamentos validos."
       : "Copie o numero do apartamento exatamente como esta escrito, sem juntar numeros de outros campos.",
@@ -926,7 +948,7 @@ function buildOpenAiOpinionPrompt_(hotel) {
     "{",
     `  "hotel": "${hotel}",`,
     `  "hotelSlug": "${profile.slug}",`,
-    '  "formVersion": "20260729",',
+    '  "formVersion": "",',
     '  "lang": "pt-BR",',
     '  "guestName": "",',
     '  "apartment": "",',
@@ -983,6 +1005,7 @@ function normalizeOpenAiOpinionResult_(data, hotel) {
     wifi: normalizeRating_(data.wifi),
     pool: normalizeRating_(data.pool),
     beachClub: normalizeRating_(data.beachClub),
+    recreationTeam: normalizeRating_(data.recreationTeam),
     foodBreakfast: normalizeRating_(data.foodBreakfast),
     foodAfternoonTea: normalizeRating_(data.foodAfternoonTea),
     foodLunch: normalizeRating_(data.foodLunch),
@@ -1021,7 +1044,7 @@ function normalizeRating_(value) {
 }
 
 function calculateOpinionScore_(result, hotel) {
-  const ratingFields = opinionProfile_(hotel || result.hotel).fields.map(([field]) => field);
+  const ratingFields = opinionRatingFields_(hotel || result.hotel, result.formVersion).map(([field]) => field);
   const scores = ratingFields
     .map((field) => ratingToScore_(result[field]))
     .filter((score) => score !== null);
@@ -1039,8 +1062,11 @@ function ratingToScore_(rating) {
   return null;
 }
 
-function buildOpinionRow_(file, processedAt, hotel, extracted, status, preservedValues) {
+function buildOpinionRow_(file, processedAt, hotel, extracted, status, preservedValues, headers = OPINARIOS_HEADERS) {
   const preserved = preservedValues || {};
+  const newPlazaForm = isPlazaRecreationForm_(hotel, extracted.formVersion);
+  const ratingFields = new Set(opinionRatingFields_(hotel, extracted.formVersion).map(([field]) => field));
+  const newForm = extracted.formVersion === OPINARIOS_NEW_FORM_VERSION;
   const values = {
     "ID Arquivo": file.getId(),
     "Data Processamento": processedAt,
@@ -1070,8 +1096,9 @@ function buildOpinionRow_(file, processedAt, hotel, extracted, status, preserved
     "Atendimento da equipe do Beach Club": extracted.beachClub || "",
     "Alimentos Cafe da Manha": extracted.foodBreakfast || "",
     "Alimentos Cha da Tarde": extracted.foodAfternoonTea || "",
-    "Alimentos Almoco": extracted.foodLunch || "",
-    "Alimentos Jantar": extracted.foodDinner || "",
+    "Alimentos Almoco": newForm ? "" : extracted.foodLunch || "",
+    [OPINARIOS_RECREATION_HEADER]: newPlazaForm ? extracted.recreationTeam || "" : "",
+    "Alimentos Jantar": newForm && !ratingFields.has("foodDinner") ? "" : extracted.foodDinner || "",
     "Comentarios": extracted.comments || "",
     "Destaques": extracted.highlights || "",
     "Problemas Identificados": extracted.issues || "",
@@ -1086,11 +1113,25 @@ function buildOpinionRow_(file, processedAt, hotel, extracted, status, preserved
     "Responsavel Status Ocorrencia": preserved["Responsavel Status Ocorrencia"] || ""
   };
 
-  return OPINARIOS_HEADERS.map((header) => values[header]);
+  return headers.map((header) => values[header] ?? preserved[header] ?? "");
 }
 
 function getOrCreateSheet_(spreadsheet, name) {
   return spreadsheet.getSheetByName(name) || spreadsheet.insertSheet(name);
+}
+
+function ensureOpinionHeaders_(sheet) {
+  const lastColumn = sheet.getLastColumn();
+  const headers = lastColumn
+    ? sheet.getRange(1, 1, 1, lastColumn).getValues()[0].map((header) => String(header || "").trim())
+    : [];
+  const missing = OPINARIOS_HEADERS.filter((header) => !headers.includes(header));
+  if (missing.length) {
+    const needed = lastColumn + missing.length - sheet.getMaxColumns();
+    if (needed > 0) sheet.insertColumnsAfter(sheet.getMaxColumns(), needed);
+    sheet.getRange(1, lastColumn + 1, 1, missing.length).setValues([missing]);
+  }
+  return headers.concat(missing);
 }
 
 function ensureHeader_(sheet, headers) {
@@ -1188,8 +1229,7 @@ function getExistingOpinionIds_(sheet) {
   );
 }
 
-function getHeaderIndexes_(sheet) {
-  const headers = sheet.getRange(1, 1, 1, OPINARIOS_HEADERS.length).getValues()[0];
+function getHeaderIndexes_(headers) {
   const indexes = {};
   headers.forEach((header, index) => {
     if (header) indexes[String(header).trim()] = index;
@@ -1257,8 +1297,21 @@ function opinionProfile_(hotel) {
   return OPINARIOS_FORM_PROFILES[normalizedHotel] || OPINARIOS_FORM_PROFILES["SUEDS PLAZA"];
 }
 
+function isPlazaRecreationForm_(hotel, formVersion) {
+  return formVersion === OPINARIOS_NEW_FORM_VERSION && opinionProfile_(hotel).slug === "sueds-plaza";
+}
+
+function opinionRatingFields_(hotel, formVersion) {
+  const profile = opinionProfile_(hotel);
+  if (formVersion !== OPINARIOS_NEW_FORM_VERSION) return profile.fields;
+  if (profile.slug === "sueds-plaza") return OPINARIOS_PLAZA_RECREATION_FIELDS;
+  return profile.fields.filter(([field]) => (
+    field !== "foodLunch" && (profile.slug !== "sueds-premium" || field !== "foodDinner")
+  ));
+}
+
 function allOpinionRatingFieldNames_() {
-  const fields = new Set();
+  const fields = new Set(OPINARIOS_PLAZA_RECREATION_FIELDS.map(([field]) => field));
   Object.keys(OPINARIOS_FORM_PROFILES).forEach((hotel) => {
     OPINARIOS_FORM_PROFILES[hotel].fields.forEach(([field]) => fields.add(field));
   });

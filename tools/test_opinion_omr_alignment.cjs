@@ -7,7 +7,7 @@ const rows = [0.1852,0.2501,0.3191,0.3641,0.4093,0.4531,0.4972,0.5411,0.5850,0.6
 const columns = [0.584,0.711,0.838,0.965];
 const options = ['Excelente','Muito bom','Bom','Regular'];
 
-async function fixture({ offset=0, missing=false, double=false, blank=false, ink='#222', scale=1, paper='white', rotation=0, rowPositions=rows, hotelSlug='sueds-premium', allFirst=false }={}) {
+async function fixture({ offset=0, missing=false, double=false, blank=false, ink='#222', scale=1, paper='white', rotation=0, rowPositions=rows, hotelSlug='sueds-premium', formVersion='20260729', allFirst=false }={}) {
   const markers = {topLeft:{x:80,y:70},topRight:{x:1100,y:65},bottomLeft:{x:80,y:1620},bottomRight:{x:1100,y:1620}};
   let svg=`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1700"><rect width="1200" height="1700" fill="${paper}"/>`;
   for(const p of Object.values(markers)) svg+=`<rect x="${p.x-24}" y="${p.y-24}" width="48" height="48"/>`;
@@ -18,7 +18,7 @@ async function fixture({ offset=0, missing=false, double=false, blank=false, ink
     if(!blank && (j===(allFirst?0:i%4) || double && i===0 && j===1)) svg+=`<path d="M ${p.x-14} ${p.y-14} l 28 28 m 0 -28 l -28 28" fill="none" stroke="${ink}" stroke-width="${allFirst?7:2.5}"/>`;
   }));
   const buffer=await sharp(Buffer.from(svg+'</svg>')).rotate(rotation).resize(Math.round(1200*scale)).png().toBuffer();
-  return readOpinionOmr({hotelSlug,formVersion:'20260729',imageBase64:buffer.toString('base64')});
+  return readOpinionOmr({hotelSlug,formVersion,imageBase64:buffer.toString('base64')});
 }
 
 async function main(){
@@ -41,6 +41,17 @@ async function main(){
   assert.equal(missing.ok,false); assert.equal(missing.answered,0); assert.equal(missing.confidence,0);
   const double=await fixture({double:true});
   assert.equal(double.ratings.generalImpression,''); assert.ok(double.uncertainFields);
+  const newPlaza = await fixture({
+    hotelSlug: 'sueds-plaza',
+    formVersion: '20261111',
+    rowPositions: [0.177,0.239,0.306,0.352,0.398,0.442,0.486,0.531,0.575,0.619,0.691,0.734]
+  });
+  assert.equal(newPlaza.ok, true);
+  assert.equal(newPlaza.layout.templateVersion, '20261111');
+  assert.equal(newPlaza.ratings.recreationTeam, 'Muito bom');
+  assert.equal(newPlaza.ratings.foodBreakfast, 'Bom');
+  assert.equal(newPlaza.ratings.foodDinner, 'Regular');
+  assert.ok(!('foodLunch' in newPlaza.ratings));
   const photo=process.argv[2];
   if(photo){
     const r=await readOpinionOmr({hotelSlug:'sueds-premium',formVersion:'20260729',imageBase64:fs.readFileSync(photo).toString('base64')});
