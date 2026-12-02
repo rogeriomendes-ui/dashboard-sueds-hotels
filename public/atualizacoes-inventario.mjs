@@ -149,7 +149,7 @@ async function abrirNaExtensao(id,plans) {
     let lote=null;
     if(extras.length) {
       if(!document.documentElement.hasAttribute("data-inventario-sequencial")) throw Error("Recarregue a extensão 1.8.0 e a página do inventário.");
-      if(extras.includes("cvc") && document.documentElement.dataset.inventarioCvcHoteis!=="1") throw Error("Recarregue a extensão 1.9.0 e esta página para iniciar a CVC.");
+      if(extras.includes("cvc") && document.documentElement.dataset.inventarioCvcHistorico!=="1") throw Error("Recarregue a extensão 1.10.15 e esta página para iniciar a CVC.");
       if(extras.includes("juniper") && document.documentElement.dataset.inventarioJuniperHoteis!=="1") throw Error("Recarregue a extensão 1.10.0 e a página do Portal para iniciar a Juniper.");
       const rows=plans.filter(p=>extras.includes("cvc") || hoteisJuniper.has(p.hotel)).flatMap(p=>
         p.rows.filter(r=>p.dates.includes(r.date)).map(({code,date,available,juniper,cvc})=>({hotel:p.hotel,code,date,available,juniper,cvc})));

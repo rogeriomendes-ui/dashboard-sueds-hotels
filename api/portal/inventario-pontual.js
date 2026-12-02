@@ -98,6 +98,11 @@ module.exports = async function inventory(req, res) {
       throw fail(403,"Origem inválida.");
     const b = await bodyOf(req);
     if (typeof b?.action==="string" && b.action.startsWith("agenda")) return await agenda(b);
+    if (b?.action === "historicoCvc") {
+      if (!isAdmin) throw fail(403,"Apenas administradores podem executar o inventário da CVC.");
+      const {historicoCvc} = require("../../lib/inventario-cvc");
+      return json(res,200,await historicoCvc({body:b,table,properties,validPeriod,owner:user.id}));
+    }
     if (b?.action === "salvarPercentuais") {
       if (!isAdmin) throw fail(403,"Apenas administradores podem alterar a distribuição.");
       if (!percentuaisValidos(b.percentuais)) throw fail(400,"Informe um percentual inteiro de 0 a 100 para cada canal.");
