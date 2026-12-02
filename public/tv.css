@@ -285,10 +285,6 @@
   min-width: 0;
 }
 
-.goal-column-day {
-  grid-column: 1 / -1;
-}
-
 .reservations-pill-month {
   grid-column: 1 / -1;
   justify-self: center;
@@ -300,10 +296,6 @@
   width: min(100%, 138px);
   min-height: 104px;
   margin: 0 auto;
-}
-
-.goal-column-day .gauge {
-  width: min(62%, 168px);
 }
 
 .gauge svg {
