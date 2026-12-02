@@ -194,10 +194,6 @@ function render(data) {
       <article class="seller-card ${statusClass(seller)} ${seller.name === "Equipe Sueds" ? "seller-card-team" : ""}">
         <h2 class="seller-name">${seller.name === "Equipe Sueds" ? "TIME SUEDS" : seller.name}</h2>
         <div class="gauge-layout">
-          <div class="goal-column goal-column-day">
-            ${goalGauge("Meta dia", seller.dailyGoalPct)}
-            <span class="reservations-pill">${seller.reservationsToday} reservas hoje</span>
-          </div>
           ${goalColumn("ICM MTD", seller.mtdGoalPct, "")}
           ${goalColumn("ICM mês", seller.monthlyGoalPct, "")}
           <span class="reservations-pill reservations-pill-month">${seller.reservationsMonth} no mês</span>
