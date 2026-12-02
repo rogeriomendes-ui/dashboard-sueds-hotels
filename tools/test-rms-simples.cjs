@@ -18,19 +18,39 @@ test('DeskHotel compara preços de qualquer origem, preserva regras e evita reen
   const map={...row,rate_id:'2475',meal:'3',origin:'portal-sueds'};
   const pc={...row,rate_id:'2476',meal:'99',origin:'importacao'};
   const posts=[];
+  let history={}, active=null, reads=0;
+  const db={
+    rpc(_name,{p_valores,p_tentativa,p_reconferir}){
+      return {throwOnError(){
+        if(active)return {data:{ocupada:true}};
+        const pendentes=Object.fromEntries(Object.entries(p_valores).filter(([k,v])=>history[k]!==v || p_reconferir.includes(k)));
+        for(const k in pendentes)delete history[k];
+        if(Object.keys(pendentes).length)active=p_tentativa;
+        return {data:{pendentes,confirmadas:{...history}}};
+      }};
+    },
+    from(){return this},update(row){history=row.confirmadas;active=null;return this},
+    eq(){return this},select(){return this},throwOnError(){return {data:[{noite:date}]}}
+  };
   const sandbox=vm.createContext({module:{exports:{}},process:{env:{CR_API_LOGIN:'test',CR_API_PASSWORD:'test',
     CR_HOTEL_ID:'0557',CR_HOTEL_KEY:'test',CR_PARTNER_ORIGIN:'test'}},URL,URLSearchParams,Buffer,AbortSignal,
-    require:()=>({json:(_res,status,body)=>result(status,body)}),fetch:async(_url,options)=>{
-      if(options.method==='POST')posts.push(JSON.parse(options.body));
+    require:id=>id==='node:crypto'?require(id):id==='./rms-publicacao'?{service:()=>db}:({json:(_res,status,body)=>result(status,body)}),fetch:async(_url,options)=>{
+      if(options.method==='POST')posts.push(JSON.parse(options.body));else reads++;
       return {ok:true,json:async()=>({hotelId:'0557',rates:{[date]:[row,map,pc]}})};
     }});
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../lib/rms-deskhotel.js'),'utf8'),sandbox);
   const client={from(){return this},select(){return this},eq(){return this},is(){return this},maybeSingle(){return {data:{id:'hotel'}}}};
-  const call=(action,values={STANDARD:46800})=>sandbox.module.exports.preview(client,date,{setHeader(){}},code,action,date,values);
+  const call=(action,values={STANDARD:46800},recheck=[])=>sandbox.module.exports.preview(client,date,{setHeader(){}},code,action,date,values,recheck);
   assert.deepEqual(Array.from((await call('deskhotel_status')).body.confirmed[date].STANDARD),[46800,46800,65520,84240]);
   assert.equal((await call('deskhotel_atualizar')).body.queued,0);
+  const afterFirst=reads;
+  assert.equal((await call('deskhotel_atualizar')).body.confirmed,1);
+  assert.equal(reads,afterFirst);
   row.pax2=467;
-  assert.equal((await call('deskhotel_atualizar')).body.queued,1);
+  const changed=await call('deskhotel_atualizar',{STANDARD:46800},['STANDARD']);
+  assert.equal(changed.body.queued,1);
+  assert.equal(changed.body.pending,1);
+  assert.equal(history.STANDARD,undefined);
   assert.equal(posts[0].length,1);
   const item=posts[0][0];
   assert.equal(item.roomId,'2463');
@@ -50,7 +70,11 @@ test('DeskHotel compara preços de qualquer origem, preserva regras e evita reen
   assert.deepEqual(posts[1].map(i=>[i.roomId,i.pax1,i.pax2,i.pax3,i.pax4,i.chd1]),[
     ['2475',600,600,840,1080,50],['2476',700,700,980,1260,50]
   ]);
-  assert.equal((await call('deskhotel_atualizar',{'MAP:LUXO':50000})).status,422);
+  assert.equal((await call('deskhotel_atualizar',{'MAP:LUXO':50000})).body.pending,1);
+  active='concorrente';
+  const beforeConflict=reads;
+  assert.equal((await call('deskhotel_atualizar',{STANDARD:49900})).status,409);
+  assert.equal(reads,beforeConflict);
   assert.equal(posts.length,2);
 });
 test('esgotamento conserva a tarifa registrada ou exibe a projeção da própria grade com oferta',()=>{
@@ -229,15 +253,12 @@ test('painel renderiza nove grupos com a noite na primeira coluna',async()=>{
   assert.equal(general.matchesDeskhotel(read,86251),false);
   assert.equal(general.matchesDeskhotel([86250,86250,120749,155250],86250),false);
   assert.equal(general.panelStatus('PREMIUM',day.date),undefined);
-  ctx.fetch=async()=>({ok:true,json:async()=>({confirmed:{[day.date]:{STANDARD:[86251,86251,120751,155252]}}})});
-  await general.refreshSent('PLAZA',day.date,day.date);
+  const prices={STANDARD:[86251,86251,120751,155252]};
+  general.showStatus('PLAZA',day.date,prices,{});
   assert.equal(statuses(siteRow.children.at(-1))[0],'Pendente');
-  ctx.fetch=async()=>({ok:true,json:async()=>({confirmed:{[day.date]:{STANDARD:[86251,86251,120751,155252]}},
-    updatedAt:{[day.date]:{STANDARD:'2026-10-30T12:00:00Z'}}})});
-  await general.refreshSent('PLAZA',day.date,day.date);
+  general.showStatus('PLAZA',day.date,prices,{STANDARD:'2026-10-30T12:00:00Z'});
   assert.equal(statuses(siteRow.children.at(-1))[0],'Pendente · última atualização em 30/10/2026');
-  ctx.fetch=async()=>{throw Error('offline');};
-  await assert.rejects(general.refreshSent('PLAZA',day.date,day.date));
+  general.showStatus('PLAZA',day.date,null);
   assert.equal(statuses(siteRow.children.at(-1))[0],'Consulta indisponível');
 });
 
@@ -345,4 +366,40 @@ test('sentido da flutuação por hotel: padrão retém, bidirecional reduz e vol
   assert.equal(simple.night(data,hotel,kpiDay(90),'WEB Café',{'WEB Café':low}).current.standard,1300);
   data.policies[1].flutuar_para_baixo=false;
   assert.equal(simple.night(data,hotel,kpiDay(40),'WEB Café',previous).current.standard,1150);
+});
+test('envio geral compara o histórico por noite e envia somente os itens necessários',async()=>{
+  class Element {
+    children=[];
+    append(...elements){this.children.push(...elements)}
+    replaceChildren(...elements){this.children=elements}
+    setAttribute(){}
+    addEventListener(){}
+    showModal(){}
+  }
+  const modal=new Element();
+  const scope=vm.createContext({document:{createElement:()=>new Element()}});
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'../public/rms-deskhotel-geral.js'),'utf8'),scope);
+  const first='2026-12-16',second='2026-12-17',calls=[];
+  const history={[first]:{STANDARD:10000},[second]:{STANDARD:9900}};
+  scope.openDeskhotelGeneral({modal,hotels:[hotel],today:first,siteGroups:['SITE Café'],
+    channelKey:(_group,room)=>room.toUpperCase(),panelStatus:()=>undefined,showStatus(){},
+    async resolveNights(){return [first,second].map(date=>({date,tariffs:{'SITE Café':{
+      proposed:date===first?{standard:100}:{standard:100,luxo:120}
+    }}}))},
+    async request(action,body){
+      calls.push([action,body]);
+      if(action==='simulacao_publicada')return {};
+      if(action==='deskhotel_historico')return {confirmed:history};
+      assert.equal(action,'deskhotel_atualizar');
+      return {queued:1,confirmed:1,pending:1};
+    }
+  });
+  const [,,fieldset,,end,send,,status]=modal.children;
+  fieldset.children[1].children[0].checked=true;
+  end.children[1].value=second;
+  await send.onclick();
+  assert.deepEqual(calls.map(([action])=>action),['simulacao_publicada','deskhotel_historico','deskhotel_atualizar']);
+  assert.equal(calls[2][1].noite,second);
+  assert.deepEqual({...calls[2][1].valores},{STANDARD:10000,LUXO:12000});
+  assert.match(status.children[0].textContent,/2 tarifas confirmadas, 1 pendentes/);
 });
