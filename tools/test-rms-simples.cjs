@@ -412,3 +412,16 @@ test('envio geral compara o histórico por noite e envia somente os itens necess
   assert.deepEqual({...calls[1][1].valores[second]},{STANDARD:10000,LUXO:12000});
   assert.match(status.children[0].textContent,/1 pendentes. Envios aceitos: 1/);
 });
+
+ test('pendências Omnibees seguem a confirmação por categoria, regime e adultos',()=>{
+  const check=simple.channelPending;
+  assert.equal(check({cents:10000},12000),true);
+  assert.equal(check({cents:12000},10000),true);
+  assert.equal(check({cents:10000},10000),false);
+  assert.equal(check(undefined,10000),false);
+  assert.equal(check({cents:null},10000),false);
+  assert.equal(check({cents:10000},0),false);
+  assert.equal(check({cents:10000,adults:{2:10000,3:14000}},10000,{2:10000,3:15000}),true);
+  assert.equal(check({cents:10000,adults:{2:10000,3:15000}},10000,{2:10000,3:15000}),false);
+  assert.equal(check({cents:10000},10000,{2:10000,3:15000}),false);
+});
