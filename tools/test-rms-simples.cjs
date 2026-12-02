@@ -199,7 +199,7 @@ test('API bloqueia aplicação e automação para RMS Simples sem escrever',asyn
   const client={from(name){assert.equal(name,'rms_politicas');return {select(){return {eq(){return {maybeSingle:async()=>({data:{modelo:'simples'}})}}}}}}};
   for(const tipo of ['flutuacao_aplicar','flutuacao_automatica']){const result=await sandbox.module.exports(client,{tipo},hotel,{},'', '',()=>true,{});assert.equal(result.status,409);}
 });
-test('painel renderiza nove grupos com a noite na primeira coluna',async()=>{
+test('painel mantém a ordem das colunas na visualização por grupo e geral',async()=>{
   class Element {
     constructor(tag='div'){this.tag=tag;this.children=[];this.classList={add(){},remove(){}};this.attributes={};this.textContent='';}
     append(...items){this.children.push(...items);} appendChild(item){this.append(item);return item;}
@@ -216,30 +216,40 @@ test('painel renderiza nove grupos com a noite na primeira coluna',async()=>{
   await simple.show(data,hotel,()=>true,()=>{});
   const tabs=ids.get('simpleGroups');assert.equal(tabs.children.length,10);
   const table=ids.get('nights');
-  const columns=()=>table.children[0].children[0].children.map(cell=>cell.children.at(-1)?.textContent||cell.textContent);
-  const expected=['Noite','Vigente após flutuação','Tx. Ocupação\nKPI','Oferta aplicada','Flutuação Omnibees','Tarifa com oferta aplicada'];
-  const channels=['DeskHotel','Omnibees','CVC','Juniper'];
-  assert.deepEqual(columns(),expected.concat('Omnibees'));
+  const headers=()=>table.children[0].children[0].children;
+  const columns=()=>headers().map(cell=>cell.children.filter(item=>!item.hidden).at(-1)?.textContent||cell.textContent);
+  const expected=['Noite','Tx. Ocupação','Última Flutuação','Tarifa após flutuação','Oferta aplicada','Tarifa após oferta'];
+  const assertChannelHeaders=channels=>{
+    assert.deepEqual(headers().slice(-channels.length).map(cell=>cell.children[0].textContent),channels);
+    assert.deepEqual(columns().slice(-channels.length),channels.map(()=> 'Status canal'));
+  };
+  assert.deepEqual(columns().slice(0,-1),expected);
+  assertChannelHeaders(['Omnibees']);
+  assert.equal(headers()[3].children.at(-1).textContent,'Vigente após flutuação');
+  assert.equal(headers()[3].children.at(-1).hidden,true);
   const webStatus=table.children[1].children[0].children.at(-1).children[0].textContent;
   assert.equal(webStatus,'OK · 25/11/2026');
   tabs.children[6].onclick();
-  assert.deepEqual(columns(),expected.concat(['Omnibees','CVC','Juniper']));
+  assert.deepEqual(columns().slice(0,-3),expected);
+  assertChannelHeaders(['Omnibees','CVC','Juniper']);
   assert.equal(table.children[1].children[0].children.at(-3).children[0].textContent,webStatus);
   tabs.children.at(-1).onclick();
   const row=table.children[1].children[0];
-  assert.deepEqual(columns(),expected.concat(...Array(8).fill([expected[1],...expected.slice(3)]),channels));
+  assert.deepEqual(columns().slice(0,-4),expected.concat(...Array(8).fill(expected.slice(2))));
+  assertChannelHeaders(['DeskHotel','Omnibees','CVC','Juniper']);
   assert.equal(row.children.length,columns().length);
   assert.equal(row.children[0].textContent,'23/01/2027');
-  assert.deepEqual(row.children[1].children[0].children.map(item=>item.textContent),
+  assert.deepEqual(row.children[3].children[0].children.map(item=>item.textContent),
     ['STD','1.150,00','Luxo','1.380,00','Suíte','1.725,00']);
-  assert.equal(row.children[2].children[0].children[1].textContent,'65%');
-  assert.match(row.children[4].children[0].children[1].textContent,/L15/);
+  assert.equal(row.children[1].children[0].children[1].textContent,'65%');
+  assert.match(row.children[2].children[0].children[1].textContent,/L15/);
   tabs.children[3].onclick();
   await new Promise(resolve=>setImmediate(resolve));
   const siteRow=table.children[1].children[0];
   const statuses=cell=>cell.children.map(line=>line.textContent);
   assert.deepEqual(statuses(siteRow.children.at(-1)),['OK · 24/11/2026','—','—']);
-  assert.deepEqual(columns(),expected.concat('DeskHotel'));
+  assert.deepEqual(columns().slice(0,-1),expected);
+  assertChannelHeaders(['DeskHotel']);
   assert.equal(ids.has('updateDeskhotel'),false);
   // O envio geral deve aproveitar a confirmação já carregada no painel.
   let general;

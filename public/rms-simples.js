@@ -668,20 +668,31 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
         const channels=group==='Todos os grupos'?['DeskHotel','Omnibees','CVC','Juniper']:channelsByTariff[group.split(' ')[0]];
         const head=table.createTHead().insertRow();
         head.appendChild(document.createElement('th')).textContent='Noite';
-        const labels=['Vigente após flutuação','Oferta aplicada','Flutuação Omnibees','Tarifa com oferta aplicada'];
+        head.appendChild(document.createElement('th')).textContent='Tx. Ocupação';
+        const labels=['Última Flutuação','Tarifa após flutuação','Oferta aplicada','Tarifa após oferta'];
         for(const g of chosen){
           for(const label of labels){
             const th=document.createElement('th'),title=document.createElement('span');
             title.className='simple-group-title';
             title.textContent=g;
             th.append(title,document.createTextNode(label));
-            head.append(th);
-            if(g===chosen[0] && label===labels[0]){
-              head.appendChild(document.createElement('th')).textContent='Tx. Ocupação\nKPI';
+            if(label==='Tarifa após flutuação'){
+              // A extensão Tarifas Sueds 0.4.11 identifica esta coluna pelo texto do último nó.
+              const legacyLabel=document.createElement('span');
+              legacyLabel.hidden=true;
+              legacyLabel.textContent='Vigente após flutuação';
+              th.append(legacyLabel);
             }
+            head.append(th);
           }
         }
-        for (const channel of channels) head.appendChild(document.createElement('th')).textContent = channel;
+        for(const channel of channels){
+          const th=document.createElement('th'),title=document.createElement('span');
+          title.className='simple-group-title';
+          title.textContent=channel;
+          th.append(title,document.createTextNode('Status canal'));
+          head.append(th);
+        }
         const body=table.createTBody();
         for(const day of days){
           const tr=body.insertRow();
@@ -702,6 +713,12 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
           const webPrices=new Map();
           let nightPrices;
           const occupancyByRoom = hotel.code === 'PLAZA' ? plazaOccupancy(day) : null;
+          const occupancyCell=tr.insertCell();
+          if(occupancyByRoom){
+            renderPrices(occupancyCell,occupancyByRoom,rate=>Number.isFinite(rate)?Math.round(rate)+'%':'—');
+          }else{
+            occupancyCell.textContent=Number.isFinite(day.rate)?Math.round(day.rate)+'%':'—';
+          }
           for(const g of chosen){
             const n=simulated(day,g);
             nightPrices=n.proposed;
@@ -711,18 +728,15 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
               const web=g.replace('NET ','WEB ');
               if(!webPrices.has(web))webPrices.set(web,simulated(day,web)?.current || {});
             }
+            const fluctuationCell=tr.insertCell();
+            fluctuationCell.classList.add('simple-reason');
+            if(typeof n.levelLabel==='object') renderPrices(fluctuationCell,n.levelLabel,String);
+            else fluctuationCell.textContent=n.levelLabel;
             renderPrices(tr.insertCell(),n.current,format,published?.canManage?{day,group:g}:null);
-            if(g===chosen[0] && occupancyByRoom){
-              renderPrices(tr.insertCell(), occupancyByRoom, rate=>Number.isFinite(rate)?Math.round(rate)+'%':'—');
-            } else if(g===chosen[0]){
-              tr.insertCell().textContent=Number.isFinite(day.rate)?Math.round(day.rate)+'%':'—';
-            }
-            for(const value of [n.offer,n.levelLabel]){
-              const cell=tr.insertCell();
-              cell.classList.add('simple-reason');
-              if (typeof value === 'object') renderPrices(cell,value,String);
-              else cell.textContent=value;
-            }
+            const offerCell=tr.insertCell();
+            offerCell.classList.add('simple-reason');
+            if(typeof n.offer==='object') renderPrices(offerCell,n.offer,String);
+            else offerCell.textContent=n.offer;
             renderPrices(tr.insertCell(),n.proposed);
           }
           for (const channel of channels) {
