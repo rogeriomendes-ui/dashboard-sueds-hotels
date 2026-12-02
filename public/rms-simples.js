@@ -1,5 +1,9 @@
 /* Simulação independente: não chama endpoints de aplicação de tarifas. */
 const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
+  function channelPending(record,cents,expected){
+    return Number.isSafeInteger(record?.cents) && cents>0 &&
+      (record.cents!==cents || !!(record.adults&&expected&&Object.entries(expected).some(([p,v])=>record.adults[p]!==v)));
+  }
   const rooms = ['standard','luxo','suite'];
   const standardOnlyHotels = new Set(['CABRALIA','PREMIUM','SEGUNDO_SOL']);
   const groups = ['WEB Café','WEB MAP','WEB PC','SITE Café','SITE MAP','SITE PC','NET Café','NET MAP','NET PC'];
@@ -347,9 +351,10 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
         let sequence=0;
         async function load(selected){
           stopWaiting();
-          const seq=++sequence,initial=mode.value!=='changes',verify=mode.value==='verify';
+          const seq=++sequence,initial=mode.value!=='changes',verify=mode.value==='verify',pending=mode.value==='pending';
           el('omniModeHelp').textContent=verify?'Confira os preços por adulto e registre o status. Diferenças ficam pendentes, sem alterar tarifas.':'Envie as tarifas WEB vigentes após flutuação, inclusive reduções.';
           const live=()=>seq===sequence&&isCurrent()&&dialog.open&&dialog.onclose===close;
+          if(pending)el('omniModeHelp').textContent='Envie todas as tarifas WEB com status Pendente em relação à última confirmação da Omnibees. As noites já estão selecionadas.';
           if(pendentes)el('omniModeHelp').textContent='Revise somente as tarifas fora dos limites. O lote aguardará sua decisão quando a Omnibees mostrar um alerta.';
           periods.hidden=true;
           baseline.parentElement.hidden=initial;
@@ -375,6 +380,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
               for(const group of ['WEB Café','WEB MAP','WEB PC']){
                 const tariff=day.tariffs?.[group];
                 for(const [room,value] of Object.entries(tariff?.current||{})){
+                  if(pending&&!channelPending(day.omnibeesConfirmations?.[group]?.[room],Math.round(value*100),tariff.adults?.[room]))continue;
                   if(value>0 && (!filtro || filtro.has(chave(day.date,group,room))))items.push({date:day.date,group,room,tariff,adults:tariff.adults?.[room]});
                 }
               }
@@ -403,7 +409,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
             next.disabled=true;
             const selected=new Set(Array.from(options.querySelectorAll('input:checked'),input=>input.value));
             if(!selected.size){
-              msg.textContent=nights.length?'Selecione pelo menos uma noite.':initial?'Nenhuma tarifa WEB publicada para envio.':'Nenhuma alteração WEB em relação à publicação escolhida.';
+              msg.textContent=nights.length?'Selecione pelo menos uma noite.':pending?'Nenhuma pendência da Omnibees para envio.':initial?'Nenhuma tarifa WEB publicada para envio.':'Nenhuma alteração WEB em relação à publicação escolhida.';
               return;
             }
             try{
@@ -422,7 +428,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
           for(const night of nights){
             const label=document.createElement('label'),input=document.createElement('input');
             input.type='checkbox';input.value=night;label.style.display='block';
-            if(pendentes)input.checked=true;
+            if(pendentes||pending)input.checked=true;
             label.append(input,' '+night.split('-').reverse().join('/'));options.append(label);
           }
           if(initial&&nights.length){
@@ -758,7 +764,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
                   const cents=Math.round(prices[room]*100);
                   if(!Number.isSafeInteger(record?.cents) || !(cents>0))continue;
                   const expected=channel==='Omnibees'&&day.tariffs?.[g]?.adults?.[room];
-                  if(record.cents!==cents||(record.adults&&expected&&Object.entries(expected).some(([p,v])=>record.adults[p]!==v)))changed=true;
+                  if(channelPending(record,cents,expected))changed=true;
                   if(Number.isFinite(Date.parse(record.updatedAt)))dates.push(Date.parse(record.updatedAt));
                 }
                 if(changed || (dates.length && dates.length===priceGroups.size))
@@ -802,7 +808,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
       void loadStatuses();
     }catch(error){if(isCurrent())el('hotelNote').textContent=error.message;}
   }
-  return {show,night,project,groups,indexBases,tariffDays,plazaOccupancy};
+  return {show,night,project,groups,indexBases,tariffDays,plazaOccupancy,channelPending};
 })(
   typeof plazaLevelComparison==='function'?plazaLevelComparison:require('./rms-levels').plazaLevelComparison,
   typeof plazaPrices==='function'?plazaPrices:require('./rms-plaza-tarifas').plazaPrices,
