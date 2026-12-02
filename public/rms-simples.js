@@ -584,7 +584,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
         return result;
       }
       el('generalDeskhotel').onclick=()=>openDeskhotelGeneral({
-        modal,hotels:data.hotels,today:data.today,request,siteGroups,channelKey,normalize,matchesDeskhotel,
+        modal,hotels:data.hotels,today:data.today,request,siteGroups,channelKey,
         async resolveNights(selected,snapshot,start,end){
           const inRange=d=>d.date>=start && d.date<=end;
           if(snapshot?.tariffHorizon)return snapshot.days.filter(inRange);
@@ -599,9 +599,19 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
             {...d,tariffs:Object.fromEntries(siteGroups.map(g=>[g,night(inputs,selected,d,g)]))});
         },
         panelStatus:(code,date)=>code===hotel.code && isCurrent()?confirmations.get(date):undefined,
-        refreshSent:async(code,first,last)=>{
+        matchesDeskhotel,
+        showStatus(code,date,prices,times){
           if(code!==hotel.code || !isCurrent())return;
-          await readStatus(first,last);
+          latestRead.set(date,Symbol());
+          if(prices){
+            confirmations.set(date,prices);
+            updateTimes.set(date,times);
+            failedStatus.delete(date);
+          }else{
+            confirmations.delete(date);
+            failedStatus.add(date);
+          }
+          cellUpdates.get(date)?.();
         }
       });
       const latestRead=new Map();
