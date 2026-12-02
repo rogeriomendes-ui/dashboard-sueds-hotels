@@ -22,7 +22,7 @@
 #nights.simple-grid .simple-reason.simple-prices{min-width:17rem;max-width:32rem}
 #nights.simple-grid .simple-reason .simple-price-list{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:baseline;row-gap:2px}
 #nights.simple-grid .simple-reason .simple-price-list strong{text-align:left;overflow-wrap:anywhere;font-weight:500}
-#nights.simple-grid :is(th,td):nth-child(3){min-width:8ch;text-align:center;white-space:normal}
+#nights.simple-grid :is(th,td):nth-child(2){min-width:8ch;text-align:center;white-space:normal}
 #nights.simple-grid .simple-reason:not(.simple-prices){min-width:14ch}
 #nights.simple-grid td:has(.channel-status){width:1%;min-width:8ch}
 
