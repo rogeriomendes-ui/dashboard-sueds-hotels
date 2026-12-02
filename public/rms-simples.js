@@ -802,7 +802,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
       void loadStatuses();
     }catch(error){if(isCurrent())el('hotelNote').textContent=error.message;}
   }
-  return {show,night,project,groups,indexBases,tariffDays};
+  return {show,night,project,groups,indexBases,tariffDays,plazaOccupancy};
 })(
   typeof plazaLevelComparison==='function'?plazaLevelComparison:require('./rms-levels').plazaLevelComparison,
   typeof plazaPrices==='function'?plazaPrices:require('./rms-plaza-tarifas').plazaPrices,

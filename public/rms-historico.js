@@ -11,13 +11,13 @@ window.openRmsHistory=async function(hotel){
   const money=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
   function renderRows(body,rows){
     const table=document.createElement('table'),head=table.createTHead().insertRow();
-    for(const label of ['Noite','Grupo','Quarto','Anterior','Nova tarifa']){
+    for(const label of ['Noite','Grupo','Quarto','Anterior','Nova tarifa','Motivo']){
       const th=document.createElement('th');th.textContent=label;head.append(th);
     }
     const tbody=table.createTBody();
     for(const row of rows){
       const tr=tbody.insertRow();
-      for(const value of [row.date.split('-').reverse().join('/'),row.group,row.room,money.format(row.old),money.format(row.value)])
+      for(const value of [row.date.split('-').reverse().join('/'),row.group,row.room,money.format(row.old),money.format(row.value),row.reason||'Motivo não registrado'])
         tr.insertCell().textContent=value;
     }
     body.className='scroll';
