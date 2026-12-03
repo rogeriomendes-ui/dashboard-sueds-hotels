@@ -234,12 +234,32 @@
       hotel.value = payload.selected?.hotel || "";
       if (!start.value) start.value = payload.period?.start || "";
       if (!end.value) end.value = [payload.period?.end || "", start.value].sort().at(-1);
-      const updatedAt = payload.updatedAt ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(payload.updatedAt)) : "não informada";
-      byId("dataStamp").textContent = `Última atualização da ocupação no KPI: ${updatedAt}. “—” indica dado sem captura.`;
-      const stamps = (payload.channelCaptures || []).map(c => `${({ omnibees: 'Omnibees', juniper: 'Azul / Juniper', cvc: 'CVC' })[c.source]}: ${new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' }).format(new Date(c.capturedAt))}`);
-      byId('channelStamp').textContent = (payload.channelError || (stamps.length ? 'Capturas dos canais · ' + stamps.join(' · ') + ' · Brasília.' : 'Canais aguardando publicação das capturas.')) + ' “—” = sem captura; zero = disponibilidade zerada. SS fecha a venda da categoria. Omnibees: referência nos tarifários WEB do Calendário 360.';
+      const captures = new Map((payload.channelCaptures || []).map(({source, capturedAt}) => [source, capturedAt]));
+      const formatter = new Intl.DateTimeFormat('pt-BR', {
+        day: '2-digit', month: '2-digit', year: '2-digit',
+        hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/Sao_Paulo'
+      });
+      const updates = [
+        ['CVC', captures.get('cvc')],
+        ['Omnibees', captures.get('omnibees')],
+        ['Juniper/Azul', captures.get('juniper')],
+        ['KPI', payload.updatedAt]
+      ];
+      byId('dataStamp').replaceChildren(...updates.map(([label, timestamp]) => {
+        const row = document.createElement('div');
+        const date = timestamp ? new Date(timestamp) : null;
+        const value = date && Number.isFinite(date.getTime()) ? formatter.format(date).replace(',', '') : '—';
+        row.textContent = `${label}: última atualização: ${value}`;
+        return row;
+      }));
+      byId('channelStamp').textContent = (payload.channelError ? payload.channelError + ' ' : '') +
+        'Horários de Brasília. “—” = sem captura; zero = disponibilidade zerada. SS fecha a venda da categoria. Omnibees: referência nos tarifários WEB do Calendário 360.';
       render(payload.occupancy || []); content.hidden = false;
-    } catch (caught) { error.textContent = caught.message || "Não foi possível carregar o mapa."; error.hidden = false; }
+    } catch (caught) {
+      byId('dataStamp').textContent = 'Horários indisponíveis.';
+      error.textContent = caught.message || "Não foi possível carregar o mapa.";
+      error.hidden = false;
+    }
     finally { loading.hidden = true; }
   }
   form.addEventListener("submit", (event) => { event.preventDefault(); load(); });
