@@ -33,6 +33,7 @@ function safeStatus(source, value) {
   const status = ['executando', 'concluido', 'concluido-com-pendencias', 'falhou'].includes(value.status) ? value.status : 'indisponivel';
   return { source, status: waitingForMap && recentlyQueued && !result.pending ? 'aguardando-mapa' : status,
     requestId: typeof value.requestId === 'string' ? value.requestId.slice(0, 100) : null,
+    ...(source === 'kpi' && value.mapUpdatedAt !== undefined ? { mapUpdatedAt: value.mapUpdatedAt } : {}),
     started: value.started || null, finished: value.finished || null,
     code: typeof value.code === 'string' && /^[A-Z_0-9]{1,70}$/.test(value.code) ? value.code : null,
     result: { found: count(result.found), inserted: count(result.inserted), updatedStatus: count(result.updatedStatus), updatedData: count(result.updatedData), pending: count(result.pending),

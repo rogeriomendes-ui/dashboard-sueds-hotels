@@ -15,7 +15,14 @@
     const card = document.getElementById(value.source), status = card.querySelector('.capture-status');
     status.dataset.state = value.status;
     status.textContent = pending.has(value.source) ? 'Iniciando…' : labels[value.status] || labels.indisponivel;
-    card.querySelector('.capture-last').textContent = `${value.status === 'executando' ? 'Início' : 'Última execução'}: ${date(value.finished || value.started)}`;
+    const label = value.status === 'executando' ? 'Início' : 'Última execução';
+    card.querySelector('.capture-last').textContent = `${label}${value.source === 'kpi' ? ' das reservas' : ''}: ${date(value.finished || value.started)}`;
+    if (value.source === 'kpi') {
+      const mapTime = document.getElementById('mapUpdatedAt');
+      if (value.mapUpdatedAt !== undefined) mapTime.textContent = 'Última atualização do mapa: ' + date(value.mapUpdatedAt);
+      else if (!mapTime.dataset.confirmed) mapTime.textContent = 'Última atualização do mapa: indisponível';
+      if (value.mapUpdatedAt) mapTime.dataset.confirmed = 'true';
+    }
     const details = card.querySelector('.capture-details');
     details.replaceChildren();
     function line(text) { const element = document.createElement('p'); element.textContent = text; details.append(element); }
