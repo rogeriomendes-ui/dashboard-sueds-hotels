@@ -102,7 +102,7 @@ assert.equal(publicForm.api.formMeta(before).formVersion, oldVersion);
 assert.equal(publicForm.api.formMeta(after).formVersion, newVersion);
 const digitalFields = Array.from(publicForm.api.opinionFormConfig(publicForm.api.formMeta(after)).fields);
 assert.deepEqual(digitalFields, Array.from(script.fields(plaza,newVersion), ([key]) => key));
-const midnightHotels = new Set(['sueds-plaza', 'sueds-cabralia', 'sueds-trancoso']);
+const midnightHotels = new Set(['sueds-plaza', 'sueds-cabralia', 'sueds-trancoso', 'sueds-segundo-sol']);
 const rollout = require('../public/opinion-form-rollout');
 for (const [hotel, {slug}] of Object.entries(script.profiles)) {
  const startsAtMidnight = midnightHotels.has(slug);
@@ -130,6 +130,6 @@ publicForm.window.location.search = '?hotel=sueds-premium';
 assert.equal(publicForm.api.formMeta(after).formVersion, oldVersion);
 assert.equal(publicForm.api.formMeta(premiumStart).formVersion, newVersion);
 publicForm.window.location.search = '?hotel=sueds-segundo-sol';
-assert.equal(publicForm.api.formMeta(premiumStart).formVersion, oldVersion);
+assert.equal(publicForm.api.formMeta(premiumStart).formVersion, newVersion);
 
 console.log(`PASS: ${tested} question/option round-trips, phased version cutover, historical scores and append-only header migration`);

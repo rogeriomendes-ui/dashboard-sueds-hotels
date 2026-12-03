@@ -2,7 +2,7 @@ const OPINION_FORM_20261111 = {
   version: "20261111",
   hotels: {
     "sueds-plaza": { startDate: "2026-12-04", removedFields: ["foodLunch"] },
-    "sueds-segundo-sol": { startDate: null, removedFields: ["foodLunch"] },
+    "sueds-segundo-sol": { startDate: "2026-12-04", removedFields: ["foodLunch"] },
     "sueds-premium": { startDate: null, removedFields: ["foodLunch", "foodDinner"] },
     "sueds-cabralia": { startDate: "2026-12-04", removedFields: [] },
     "sueds-trancoso": { startDate: "2026-12-04", removedFields: [] },
