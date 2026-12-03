@@ -85,3 +85,20 @@ test('gestor de unidade não consegue alterar a rotina global',async()=>{
   await handle({enabled:true},{roles:['gestor_unidade']},res);
   assert.equal(res.statusCode,403);assert.match(body.error,/administrador geral/);
 });
+
+test('e-mail só após o último lote gravado e sem repetir lotes na retentativa',async()=>{
+  const f=fixture();let attempts=0;
+  f.args.notify=async(db,state)=>{
+    assert.equal(f.calls.length,2);
+    assert.ok(JSON.parse(f.files.get(prefix+'runs/'+today+'.json')).finishedAt);
+    assert.equal(state.day,today);
+    if(++attempts===1)throw Error('email indisponível');
+  };
+  await assert.rejects(run(f.args),/email indisponível/);
+  await run(f.args);
+  assert.equal(attempts,2);
+  const empty=fixture();
+  empty.args.sendBatch=async()=>({queued:0,unchanged:1,observed:0,pending:0});
+  empty.args.notify=()=>assert.fail('sem gravação');
+  await run(empty.args);
+});
