@@ -6,12 +6,13 @@ async function cloudRequest(source, start = false) {
   const token = process.env.SUEDS_CAPTURE_API_TOKEN;
   if (!token) throw Object.assign(new Error('CAPTURE_NOT_CONFIGURED'), { status: 503 });
   const oidc = await require('@vercel/oidc').getVercelOidcToken();
+  const mapOnly = start && source === 'kpi-occupancy';
   const streaming = start && SOURCES.includes(source);
-  const response = await fetch(`${ORIGIN}/${start ? 'operations-start' : 'operation-status'}/${source}`, {
+  const response = await fetch(mapOnly ? ORIGIN + '/manual/kpi-occupancy' : `${ORIGIN}/${start ? 'operations-start' : 'operation-status'}/${source}`, {
     method: start ? 'POST' : 'GET', redirect: 'error',
     headers: { Authorization: `Bearer ${token}`, 'x-vercel-trusted-oidc-idp-token': oidc,
       ...(streaming ? { Accept: 'application/x-ndjson' } : {}) },
-    signal: AbortSignal.timeout(streaming ? 780000 : 25000)
+    signal: AbortSignal.timeout(streaming || mapOnly ? 780000 : 25000)
   });
   if (streaming && response.status === 202 && response.headers.get('content-type')?.includes('application/x-ndjson')) {
     return require('../../lib/capture-stream').readCaptureStart(response, require('@vercel/functions').waitUntil);
@@ -45,7 +46,7 @@ async function readBody(req) {
     body = Buffer.concat(chunks).toString('utf8');
   }
   if (typeof body === 'string') body = JSON.parse(body);
-  if (!body || Object.keys(body).some(key => key !== 'source') || !SOURCES.includes(body.source)) throw Error('INVALID_BODY');
+  if (!body || Object.keys(body).some(key => key !== 'source') || ![...SOURCES, 'kpi-occupancy'].includes(body.source)) throw Error('INVALID_BODY');
   return body;
 }
 async function syncConference(source, report = null) {
@@ -118,6 +119,9 @@ function handler({ profile = getPortalProfile, request = cloudRequest, sync = sy
         return json(res, 409, { error: 'As vendas já foram gravadas. Aguarde a atualização automática do mapa.' });
       }
       const value = await request(body.source, true);
+      if (body.source === 'kpi-occupancy') {
+        return value.status === 'atualizado' ? json(res,200,{status:value.status}) : json(res,503,{error:'Atualização do mapa não confirmada.'});
+      }
       return json(res, 202, { source: body.source, requestId: value.requestId, status: value.status });
     } catch (error) {
       return json(res, error.status === 409 ? 409 : 503, { error: error.message === 'SOURCE_LOCKED' ? 'Esta captura já está em execução.' : 'Não foi possível acessar as capturas. Tente novamente em alguns instantes.' });
