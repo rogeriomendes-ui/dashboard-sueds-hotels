@@ -6,13 +6,16 @@
     <meta name="theme-color" content="#172d3d">
     <title>Mapa de ocupação | Portal SUEDS</title>
     <script src="/manager-auth.js?v=20261007-mapa-ocupacao"></script>
-    <link rel="stylesheet" href="/mapa-ocupacao.css?v=20261128-cvc-categorias-data">
+    <link rel="stylesheet" href="/mapa-ocupacao.css?v=20261203-card-atualizacoes">
   </head>
   <body>
     <main class="occupancy-page">
       <header class="occupancy-header">
         <div><p class="eyebrow">Hospedagem diária</p><h1>Mapa de ocupação por hotel</h1><p>UHs totais, manutenção, ocupados, disponíveis e taxa diária.</p></div>
-        <div id="dataStamp" class="data-stamp" aria-live="polite">Atualizando dados…</div>
+        <div class="data-stamp">
+          <div class="data-stamp-title">ÚLTIMAS ATUALIZAÇÕES:</div>
+          <div id="dataStamp" aria-live="polite">Atualizando dados…</div>
+        </div>
       </header>
 
       <form id="filterForm" class="filters" aria-label="Filtros do mapa de ocupação">
@@ -36,6 +39,6 @@
         <div id="occupancyMap"></div>
       </section>
     </main>
-    <script src="/mapa-ocupacao.js?v=20261203-horarios-inventario"></script>
+    <script src="/mapa-ocupacao.js?v=20261203-card-atualizacoes"></script>
   </body>
 </html>

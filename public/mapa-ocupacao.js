@@ -240,17 +240,18 @@
         hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/Sao_Paulo'
       });
       const updates = [
-        ['CVC', captures.get('cvc')],
+        ['KPIfull', payload.updatedAt],
+        ['CVC Viagens', captures.get('cvc')],
         ['Omnibees', captures.get('omnibees')],
-        ['Juniper/Azul', captures.get('juniper')],
-        ['KPI', payload.updatedAt]
+        ['Juniper/Azul', captures.get('juniper')]
       ];
-      byId('dataStamp').replaceChildren(...updates.map(([label, timestamp]) => {
-        const row = document.createElement('div');
+      byId('dataStamp').replaceChildren(...updates.flatMap(([label, timestamp]) => {
+        const name = document.createElement('strong');
+        name.textContent = `${label}:`;
         const date = timestamp ? new Date(timestamp) : null;
-        const value = date && Number.isFinite(date.getTime()) ? formatter.format(date).replace(',', '') : '—';
-        row.textContent = `${label}: última atualização: ${value}`;
-        return row;
+        const time = document.createElement('strong');
+        time.textContent = date && Number.isFinite(date.getTime()) ? formatter.format(date).replace(',', '') : '—';
+        return [name, time];
       }));
       byId('channelStamp').textContent = (payload.channelError ? payload.channelError + ' ' : '') +
         'Horários de Brasília. “—” = sem captura; zero = disponibilidade zerada. SS fecha a venda da categoria. Omnibees: referência nos tarifários WEB do Calendário 360.';

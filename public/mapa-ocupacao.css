@@ -6,7 +6,9 @@ body { margin: 0; color: var(--navy); background: #f3f7f8; font-family: Inter, u
 .eyebrow { margin: 0 0 5px; color: var(--teal); font-size: 11px; font-weight: 850; letter-spacing: .09em; text-transform: uppercase; }
 h1 { margin: 0; color: var(--navy-deep); font-size: clamp(25px, 3vw, 37px); letter-spacing: -.035em; }
 .occupancy-header p:not(.eyebrow) { margin: 7px 0 0; color: var(--muted); font-size: 14px; }
-.data-stamp { flex: 0 0 auto; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; color: var(--muted); background: #fff; font-size: 11px; font-weight: 700; }
+.data-stamp { flex: 0 0 auto; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; color: var(--muted); background: #fff; font-size: 12px; line-height: 1.5; }
+.data-stamp-title { margin-bottom: 4px; font-weight: 700; }
+#dataStamp { display: grid; grid-template-columns: max-content max-content; column-gap: 12px; font-variant-numeric: tabular-nums; }
 .filters { display: grid; grid-template-columns: 132px 132px minmax(140px,170px) minmax(300px,1fr) auto; gap: 8px; align-items: center; margin-bottom: 16px; padding: 10px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); box-shadow: 0 5px 18px rgba(23,45,61,.05); }
 .filters label { display: grid; gap: 5px; color: var(--muted); font-size: 11px; font-weight: 800; text-transform: uppercase; }
 .filters .availability-filter { display: flex; min-height: 20px; align-items: center; gap: 5px; padding: 0; color: var(--navy-deep); font-size:10.5px; text-transform: none; }
