@@ -4626,7 +4626,10 @@ function parseOccupancyRoomTypes(value) {
 }
 
 function buildKpiOccupancyMap(sourceRows = [], query = {}) {
-  const fallback = biReportsDefaultKpiPeriod();
+  const today = todayKey();
+  const defaultEnd = new Date(`${today}T12:00:00Z`);
+  defaultEnd.setUTCDate(defaultEnd.getUTCDate() + 60);
+  const fallback = { start: today, end: defaultEnd.toISOString().slice(0, 10) };
   const validDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value))
     && new Date(value).toISOString().slice(0, 10) === value;
   const start = validDate(query.start) ? query.start : fallback.start;
@@ -10230,7 +10233,7 @@ async function handleRequest(req, res) {
       if (req.method !== "GET") return json(res, 405, { ok: false, error: "method_not_allowed" });
       const query = {
         start: url.searchParams.get("start") || "",
-        end: url.searchParams.get("end") || "2028-12-31",
+        end: url.searchParams.get("end") || "",
         hotel: url.searchParams.get("hotel") || ""
       };
       const rows = await getSheetValues(KPI_OCCUPANCY_RANGE).catch((error) => {
