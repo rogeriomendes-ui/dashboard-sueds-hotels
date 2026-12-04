@@ -5,6 +5,9 @@
 .integration-cards {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
 .integration-card {padding:22px;background:white;border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;gap:8px}
 .integration-card h2 {font-size:19px}.integration-card p {margin:0;font-size:12px;color:var(--muted)}
+.integration-card-heading {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 8px}
+.integration-card-heading h2 {margin:0}
+.integration-card .integration-card-updated {margin-left:auto;text-align:right}
 .integration-card .integration-count {font-size:34px;font-weight:800;color:var(--navy-deep)}
 .integration-card .integration-result {font-size:14px;font-weight:700;color:#795b28;min-height:38px}.integration-card .integration-result.good {color:#236648}
 .integration-card .button {margin-top:auto;height:auto;min-height:40px}
