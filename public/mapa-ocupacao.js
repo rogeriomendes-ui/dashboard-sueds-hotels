@@ -76,6 +76,24 @@
       const rateNames = [...new Set(days.flatMap(day => (day.channels?.cvc?.rates || []).map(rate => rate.name)))].filter(name => !excluded(name));
       const roomNames = [...new Set(days.flatMap(day => Object.keys(day.channels?.cvc?.physicalRooms || {})))];
       const detailRowsCvc = [];
+      const summaryRows = [];
+      const summaryCategories = ['Luxo', 'Standard', 'Suíte Master'];
+      const ratesByDay = days.map(day => (day.channels?.cvc?.rates || []).filter(rate => !excluded(rate.name)));
+      const uniform = rateNames.length > 0 && ratesByDay.every(rates => !rates.length || (
+        rates.length === rateNames.length && rates.every(rate =>
+          Object.keys(rate.rooms || {}).length === summaryCategories.length &&
+          summaryCategories.every(category => Number.isSafeInteger(rate.rooms[category]) &&
+            rate.rooms[category] === rates[0].rooms?.[category]))
+      ));
+      const tariffToggle = document.createElement('button');
+      tariffToggle.type = 'button';
+      const showTariffs = expanded => {
+        tariffToggle.textContent = expanded ? '−' : '+';
+        tariffToggle.setAttribute('aria-expanded', String(expanded));
+        tariffToggle.setAttribute('aria-label', (expanded ? 'Recolher' : 'Expandir') + ' tarifas CVC de ' + hotels[index].hotel);
+        detailRowsCvc.forEach(row => { row.hidden = !expanded; });
+      };
+      tariffToggle.addEventListener('click', () => showTariffs(tariffToggle.getAttribute('aria-expanded') === 'false'));
       for (const [source, label] of [['omnibees', 'Omnibees'], ['juniper', 'Azul / Juniper'], ['cvc', 'Inventário · CVC']]) {
         const tr = document.createElement('tr'); tr.className = source === 'omnibees' ? 'channel-row channel-first' : 'channel-row';
         const th = document.createElement('th'); th.className = 'occupancy-row-label'; th.textContent = label; tr.append(th);
@@ -114,7 +132,8 @@
             toggle.textContent = expanded ? '−' : '+';
             toggle.setAttribute('aria-expanded', String(expanded));
             toggle.setAttribute('aria-label', (expanded ? 'Retrair' : 'Expandir') + ' categorias e tarifários CVC de ' + hotels[index].hotel);
-            detailRowsCvc.forEach(row => { row.hidden = !expanded; });
+            summaryRows.forEach(row => { row.hidden = !expanded; });
+            showTariffs(expanded && !uniform);
           };
           setExpanded(false);
           toggle.addEventListener('click', () => setExpanded(toggle.getAttribute('aria-expanded') === 'false'));
@@ -153,19 +172,22 @@
           th.prepend(toggle, ' ');
         }
       }
-      for (const name of rateNames) {
-        const tariffDays = days.map(day => day.channels?.cvc?.rates?.find(rate => rate.name === name));
-        const categories = roomNames.filter(room => tariffDays.some(rate => Object.hasOwn(rate?.rooms || {}, room)));
+      for (const name of (uniform ? [null, ...rateNames] : rateNames)) {
+        const summary = name === null;
+        const tariffDays = ratesByDay.map(rates => summary ? rates[0] : rates.find(rate => rate.name === name));
+        const categories = summary ? summaryCategories : roomNames.filter(room => tariffDays.some(rate => Object.hasOwn(rate?.rooms || {}, room)));
         const tbody = article.querySelector('tbody');
-        const headingRow = tbody.insertRow();
-        headingRow.hidden = true;
-        headingRow.className = 'cvc-rate-heading';
-        const heading = document.createElement('th');
-        heading.className = 'occupancy-row-label';
-        heading.textContent = name;
-        headingRow.append(heading);
-        headingRow.insertCell().colSpan = days.length;
-        detailRowsCvc.push(headingRow);
+        if (!summary) {
+          const headingRow = tbody.insertRow();
+          headingRow.hidden = true;
+          headingRow.className = 'cvc-rate-heading';
+          const heading = document.createElement('th');
+          heading.className = 'occupancy-row-label';
+          heading.textContent = name;
+          headingRow.append(heading);
+          headingRow.insertCell().colSpan = days.length;
+          detailRowsCvc.push(headingRow);
+        }
         for (const category of categories) {
           const roomName = category.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim().replace(/^APARTAMENTO\s+/, '');
           const code = roomAliases.get(roomName) || roomName;
@@ -176,15 +198,16 @@
           label.className = 'occupancy-row-label';
           label.scope = 'row';
           label.textContent = category;
+          if (summary && category === summaryCategories[0]) label.prepend(tariffToggle, ' ');
           row.append(label);
           for (const [i, rate] of tariffDays.entries()) {
             const value = rate?.rooms?.[category];
             const td = row.insertCell();
             td.textContent = displayNumber(value);
-            td.title = [name, category, days[i].date, value == null ? 'Sem valor na consulta' : value + ' aptos carregados'].join(' · ');
+            td.title = [name ?? 'Todas as tarifas CVC', category, days[i].date, value == null ? 'Sem valor na consulta' : value + ' aptos carregados'].join(' · ');
             highlightExcess(td, value, days[i].roomTypes?.find(type => type.code === code)?.available);
           }
-          detailRowsCvc.push(row);
+          (summary ? summaryRows : detailRowsCvc).push(row);
         }
       }
       for (const [source, label] of [['omnibees', 'Omnibees'], ['juniper', 'Azul / Juniper'], ['cvc', 'CVC']]) {
