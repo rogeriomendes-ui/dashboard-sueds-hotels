@@ -3,6 +3,8 @@
   const num = n => Number(n || 0).toLocaleString('pt-BR');
   const date = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d.split('-').reverse().join('/') : d || '—';
   const time = d => d ? new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : 'Sem captura';
+  const captureDate = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' });
+  const captureTime = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const el = (tag, text, className) => { const n = document.createElement(tag); n.textContent = text; if (className) n.className = className; return n; };
   const labels = { manual_cancelled: 'Cancelamento manual registrado no KPI', cancellation_pending: 'Cancelada no canal e ativa no KPI', missing: 'Não localizada', matched: 'Localizada', uncovered: 'Sem cobertura KPI', review: 'Revisar status na origem' };
   let page = 1, last = null, request = 0, foundRow = null, savingFound = false;
@@ -34,7 +36,14 @@
       if (data.summary.manualFound) $('alert').append(el('div', `Marcações Achei por conferência manual: ${num(data.summary.manualFound)}.`));
       $('cards').replaceChildren();
       for (const c of data.channels) {
-        const card = el('article', '', 'integration-card'); card.append(el('h2', c.name));
+        const card = el('article', '', 'integration-card');
+        const heading = el('header', '', 'integration-card-heading');
+        const capturedAt = new Date(c.capturedAt);
+        const updated = c.capturedAt && Number.isFinite(capturedAt.getTime())
+          ? `${captureDate.format(capturedAt)} e ${captureTime.format(capturedAt)}`
+          : 'Sem captura';
+        heading.append(el('h2', c.name), el('p', `Última atualização: ${updated}`, 'integration-card-updated'));
+        card.append(heading);
         if (!c.available) { card.append(el('p', 'Aguardando captura completa')); $('cards').append(card); continue; }
         card.append(el('p', `Cobertura: ${date(c.from)} a ${date(c.to)}`), el('div', num(c.confirmed), 'integration-count'), el('p', 'reservas confirmadas no período filtrado'));
         const clean = c.confirmed > 0 && !c.missing && !c.uncovered && !c.review && !c.cancellation_pending;
