@@ -218,15 +218,15 @@ test('painel mantém a ordem das colunas na visualização por grupo e geral',as
   const table=ids.get('nights');
   const headers=()=>table.children[0].children[0].children;
   const columns=()=>headers().map(cell=>cell.children.filter(item=>!item.hidden).at(-1)?.textContent||cell.textContent);
-  const expected=['Noite','Tx. Ocupação','Última Flutuação','Tarifa após flutuação','Oferta aplicada','Tarifa após oferta'];
+  const expected=['Noite','Tx. Ocupação','Tarifa anterior','Última Flutuação','Tarifa após flutuação','Oferta aplicada','Tarifa após oferta'];
   const assertChannelHeaders=channels=>{
     assert.deepEqual(headers().slice(-channels.length).map(cell=>cell.children[0].textContent),channels);
     assert.deepEqual(columns().slice(-channels.length),channels.map(()=> 'Status canal'));
   };
   assert.deepEqual(columns().slice(0,-1),expected);
   assertChannelHeaders(['Omnibees']);
-  assert.equal(headers()[3].children.at(-1).textContent,'Vigente após flutuação');
-  assert.equal(headers()[3].children.at(-1).hidden,true);
+  assert.equal(headers()[4].children.at(-1).textContent,'Vigente após flutuação');
+  assert.equal(headers()[4].children.at(-1).hidden,true);
   const webStatus=table.children[1].children[0].children.at(-1).children[0].textContent;
   assert.equal(webStatus,'OK · 25/11/2026');
   tabs.children[6].onclick();
@@ -239,10 +239,10 @@ test('painel mantém a ordem das colunas na visualização por grupo e geral',as
   assertChannelHeaders(['DeskHotel','Omnibees','CVC','Juniper']);
   assert.equal(row.children.length,columns().length);
   assert.equal(row.children[0].textContent,'23/01/2027');
-  assert.deepEqual(row.children[3].children[0].children.map(item=>item.textContent),
+  assert.deepEqual(row.children[4].children[0].children.map(item=>item.textContent),
     ['STD','1.150,00','Luxo','1.380,00','Suíte','1.725,00']);
   assert.equal(row.children[1].children[0].children[1].textContent,'65%');
-  assert.match(row.children[2].children[0].children[1].textContent,/L15/);
+  assert.match(row.children[3].children[0].children[1].textContent,/L15/);
   tabs.children[3].onclick();
   await new Promise(resolve=>setImmediate(resolve));
   const siteRow=table.children[1].children[0];

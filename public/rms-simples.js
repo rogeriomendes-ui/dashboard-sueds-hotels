@@ -675,7 +675,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
         const head=table.createTHead().insertRow();
         head.appendChild(document.createElement('th')).textContent='Noite';
         head.appendChild(document.createElement('th')).textContent='Tx. Ocupação';
-        const labels=['Última Flutuação','Tarifa após flutuação','Oferta aplicada','Tarifa após oferta'];
+        const labels=['Tarifa anterior','Última Flutuação','Tarifa após flutuação','Oferta aplicada','Tarifa após oferta'];
         for(const g of chosen){
           for(const label of labels){
             const th=document.createElement('th'),title=document.createElement('span');
@@ -734,6 +734,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
               const web=g.replace('NET ','WEB ');
               if(!webPrices.has(web))webPrices.set(web,simulated(day,web)?.current || {});
             }
+            renderPrices(tr.insertCell(),day.previousPrices?.[g]||{});
             const fluctuationCell=tr.insertCell();
             fluctuationCell.classList.add('simple-reason');
             if(typeof n.levelLabel==='object') renderPrices(fluctuationCell,n.levelLabel,String);
