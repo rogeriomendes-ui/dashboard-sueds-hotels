@@ -65,15 +65,26 @@ function safeUrl(value) {
 }
 
 async function readBody(req) {
+  const contentType = req.headers["content-type"] || "";
+  const multipart = /^multipart\/form-data\s*;/i.test(contentType);
+  const limit = multipart ? 4_500_000 : 6 * 1024 * 1024;
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 6 * 1024 * 1024) throw Object.assign(new Error("O arquivo enviado é muito grande."), { status: 413 });
+    if (size > limit) throw Object.assign(new Error("O arquivo enviado é muito grande."), { status: 413 });
     chunks.push(chunk);
   }
+  const body = Buffer.concat(chunks);
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+    if (!multipart) return JSON.parse(body.toString("utf8") || "{}");
+    const form = await new Response(body, { headers: { "content-type": contentType } }).formData();
+    const fields = JSON.parse(form.get("fields"));
+    const file = form.get("file");
+    if (!fields || typeof fields !== "object" || Array.isArray(fields) || typeof file?.arrayBuffer !== "function") {
+      throw new Error("Formulário inválido.");
+    }
+    return { ...fields, file: { name: file.name, type: file.type, buffer: Buffer.from(await file.arrayBuffer()) } };
   } catch {
     throw Object.assign(new Error("Dados inválidos."), { status: 400 });
   }
@@ -83,8 +94,9 @@ function parseUpload(file) {
   if (!file) return null;
   const type = clean(file.type, 100).toLowerCase();
   const allowed = ALLOWED_TYPES.get(type);
-  const encoded = String(file.data || "").replace(/^data:[^;]+;base64,/, "");
-  const buffer = Buffer.from(encoded, "base64");
+  const buffer = Buffer.isBuffer(file.buffer)
+    ? file.buffer
+    : Buffer.from(String(file.data || "").replace(/^data:[^;]+;base64,/, ""), "base64");
   if (!allowed || !buffer.length) throw Object.assign(new Error("Use uma imagem JPG, PNG, WEBP ou GIF, ou um vídeo MP4, WEBM ou MOV."), { status: 400 });
   if (buffer.length > MAX_UPLOAD_BYTES) throw Object.assign(new Error("O arquivo deve ter no máximo 4 MB. Para vídeos maiores, use um link."), { status: 413 });
   return { ...allowed, type, buffer, name: clean(file.name, 180) || `anexo.${allowed.extension}` };

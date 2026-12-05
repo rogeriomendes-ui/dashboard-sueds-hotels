@@ -26,17 +26,6 @@
     return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(value));
   }
 
-  function fileAsPayload(file) {
-    return new Promise((resolve, reject) => {
-      if (!file) return resolve(null);
-      if (file.size > 4 * 1024 * 1024) return reject(new Error("O arquivo deve ter no máximo 4 MB. Para vídeos maiores, use um link."));
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error("Não foi possível ler o arquivo selecionado."));
-      reader.onload = () => resolve({ name: file.name, type: file.type, data: reader.result });
-      reader.readAsDataURL(file);
-    });
-  }
-
   function renderHistory(records) {
     if (!records.length) {
       list.innerHTML = '<div class="empty-state">Nenhum comunicado foi publicado ainda.</div>';
@@ -137,24 +126,37 @@
     formMessage.className = "form-message";
     formMessage.textContent = editingId ? "Salvando alterações…" : "Publicando comunicado…";
     try {
-      const file = await fileAsPayload(fileInput.files?.[0]);
+      const file = fileInput.files?.[0];
+      if (file && file.size > 4 * 1024 * 1024) {
+        throw new Error("O arquivo deve ter no máximo 4 MB. Para vídeos maiores, use um link.");
+      }
+      const fields = JSON.stringify({
+        ...(editingId ? { action: "update", announcementId: editingId } : {}),
+        title: document.getElementById("announcementTitle").value,
+        body: document.getElementById("announcementBody").value,
+        department: department.value,
+        mediaUrl: file ? "" : mediaUrl.value,
+        mediaType: mediaType.value,
+        removeMedia: removeMedia.checked
+      });
+      const request = file ? new FormData() : fields;
+      if (file) {
+        request.append("fields", fields);
+        request.append("file", file);
+      }
       const response = await fetch("/api/portal/announcements", {
         method: editingId ? "PATCH" : "POST",
         credentials: "same-origin",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          ...(editingId ? { action: "update", announcementId: editingId } : {}),
-          title: document.getElementById("announcementTitle").value,
-          body: document.getElementById("announcementBody").value,
-          department: department.value,
-          file,
-          mediaUrl: file ? "" : mediaUrl.value,
-          mediaType: mediaType.value,
-          removeMedia: removeMedia.checked
-        })
+        headers: file ? undefined : { "content-type": "application/json" },
+        body: request
       });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.message || "Não foi possível salvar o comunicado.");
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload?.ok) {
+        const fallback = response.status === 413
+          ? "O envio excedeu o tamanho aceito pelo servidor. Para vídeos maiores, use um link."
+          : "Não foi possível salvar o comunicado.";
+        throw new Error(payload?.message || fallback);
+      }
       clearEdit();
       formMessage.textContent = payload.message;
       formMessage.classList.add("success");
