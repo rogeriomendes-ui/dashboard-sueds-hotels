@@ -99,7 +99,7 @@
     if (!role) return;
     if (role.slug === "admin_geral") {
       const individuais = state.catalog.environments
-        .filter((environment) => ["rms", "inventario"].includes(environment.slug))
+        .filter((environment) => ["rms", "inventario", "revisao_opinarios"].includes(environment.slug))
         .map((environment) => String(environment.id));
       form.querySelectorAll('input[name="environments"]').forEach((input) => {
         if (!individuais.includes(input.value)) input.checked = true;

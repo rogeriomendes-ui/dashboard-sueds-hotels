@@ -7812,17 +7812,21 @@ function operationalImageError(message, statusCode = 500) {
   return error;
 }
 
-const operationalOpinionApprovals = new Set();
+const operationalOpinionReviewsInProgress = new Set();
 
-async function approveOperationalOpinion(body, hotelSlug, actor) {
+async function completeOperationalOpinionReview(body, hotelSlug, actor) {
   const fileId = String(body?.id || "");
   if (!/^[A-Za-z0-9_-]{10,200}$/.test(fileId)) {
     throw operationalImageError("Opiniário inválido.", 400);
   }
-  if (operationalOpinionApprovals.has(fileId)) {
-    throw operationalImageError("Já existe uma aprovação em andamento para esta ficha.", 409);
+  const action = body.action ?? "approve";
+  if (!["approve", "discard"].includes(action)) {
+    throw operationalImageError("Ação de revisão inválida.", 400);
   }
-  operationalOpinionApprovals.add(fileId);
+  if (operationalOpinionReviewsInProgress.has(fileId)) {
+    throw operationalImageError("Já existe uma revisão em andamento para esta ficha.", 409);
+  }
+  operationalOpinionReviewsInProgress.add(fileId);
   try {
     const [opinions, queue] = await getSheetValueRanges(
       ["Opinarios!A:AZ", "Revisao_Opinarios!A:I"], OPERATIONAL_SHEET_ID
@@ -7840,14 +7844,8 @@ async function approveOperationalOpinion(body, hotelSlug, actor) {
       throw operationalImageError("A ficha já saiu da fila. Atualize o painel.", 409);
     }
 
-    const fields = operationalOpinionReviewFields(opinion);
-    const ratings = body.ratings;
-    if (!fields.length || !ratings || Object.keys(ratings).length !== fields.length ||
-      fields.some(({ key }) => ratings[key] !== "" && !PLAZA_OMR_RATING_OPTIONS.includes(ratings[key]))) {
-      throw operationalImageError("Confira todas as marcações antes de aprovar.", 400);
-    }
-
     const now = new Date().toISOString();
+    const status = action === "discard" ? "Descartado" : "Aprovado";
     const data = [];
     const addCell = (tab, columns, row, header, value) => {
       let position = columns.indexOf(header) + 1;
@@ -7862,16 +7860,24 @@ async function approveOperationalOpinion(body, hotelSlug, actor) {
     };
 
     const values = {
-      "Nota Calculada %": opinionScoreFromRatings(ratings),
-      Status: "Aprovado",
+      Status: status,
       "Responsavel Revisao": actor,
       "Data Revisao": now
     };
-    for (const { key, label } of fields) {
-      const field = OPERATIONAL_RATING_FIELDS.find((entry) => entry.key === key);
-      const existingHeaders = [...new Set([label, ...field.headers])].filter((header) => headers.includes(header));
-      if (!existingHeaders.length) throw new Error(`Coluna de avaliação ausente: ${label}`);
-      existingHeaders.forEach((header) => { values[header] = ratings[key]; });
+    if (action === "approve") {
+      const fields = operationalOpinionReviewFields(opinion);
+      const ratings = body.ratings;
+      if (!fields.length || !ratings || Object.keys(ratings).length !== fields.length ||
+        fields.some(({ key }) => ratings[key] !== "" && !PLAZA_OMR_RATING_OPTIONS.includes(ratings[key]))) {
+        throw operationalImageError("Confira todas as marcações antes de aprovar.", 400);
+      }
+      values["Nota Calculada %"] = opinionScoreFromRatings(ratings);
+      for (const { key, label } of fields) {
+        const field = OPERATIONAL_RATING_FIELDS.find((entry) => entry.key === key);
+        const existingHeaders = [...new Set([label, ...field.headers])].filter((header) => headers.includes(header));
+        if (!existingHeaders.length) throw new Error(`Coluna de avaliação ausente: ${label}`);
+        existingHeaders.forEach((header) => { values[header] = ratings[key]; });
+      }
     }
     Object.entries(values).forEach(([header, value]) => addCell("Opinarios", headers, index + 2, header, value));
 
@@ -7880,7 +7886,7 @@ async function approveOperationalOpinion(body, hotelSlug, actor) {
     const queueHotelIndex = queueHeaders.indexOf("Hotel");
     queueRows.forEach((row, offset) => {
       if (row[queueIdIndex] !== fileId || comparableKey(row[queueHotelIndex]) !== hotel) return;
-      addCell("Revisao_Opinarios", queueHeaders, offset + 2, "Status Revisao", "Aprovado");
+      addCell("Revisao_Opinarios", queueHeaders, offset + 2, "Status Revisao", status);
       addCell("Revisao_Opinarios", queueHeaders, offset + 2, "Responsavel", actor);
       addCell("Revisao_Opinarios", queueHeaders, offset + 2, "Data Revisao", now);
     });
@@ -7892,11 +7898,11 @@ async function approveOperationalOpinion(body, hotelSlug, actor) {
     });
     operationalCache = { expiresAt: 0, payload: null };
   } finally {
-    operationalOpinionApprovals.delete(fileId);
+    operationalOpinionReviewsInProgress.delete(fileId);
   }
 }
 
-async function sendOperationalOpinionImage(res, fileId, hotelSlug = "") {
+async function sendOperationalOpinionImage(res, fileId, hotelSlug = "", canReview = false) {
   const normalizedFileId = String(fileId || "").trim();
   if (!/^[A-Za-z0-9_-]{10,200}$/.test(normalizedFileId)) {
     throw operationalImageError("Arquivo do opinario invalido.", 400);
@@ -7910,6 +7916,9 @@ async function sendOperationalOpinionImage(res, fileId, hotelSlug = "") {
     (!expectedHotel || comparableKey(item.hotel) === comparableKey(expectedHotel))
   ));
   if (!opinion) throw operationalImageError("Foto do opinario nao encontrada.", 404);
+  if (!canReview && isOperationalOpinionPendingReview(opinion)) {
+    throw operationalImageError("A foto exige a permissão de revisão de opiniários.", 403);
+  }
 
   const token = await getAccessToken("https://www.googleapis.com/auth/drive.readonly");
   const response = await fetch(
@@ -8150,12 +8159,19 @@ async function buildOperationalHotelPayload(period = {}, { canReview = false, re
     );
   }
   const opinionIncidents = hotelOpinions
-    .map(opinionOperationalIncident)
+    .map((opinion, index) => opinionOperationalIncident(
+      !canReview && isOperationalOpinionPendingReview(opinion) ? { ...opinion, photoUrl: "" } : opinion,
+      index
+    ))
     .filter(Boolean)
     .sort((a, b) => new Date(a.requestedAt) - new Date(b.requestedAt));
   const deviceApartmentCounts = operationalOpinionDeviceApartmentCounts(hotelOpinions);
   const opinionResponses = hotelOpinions
-    .map((opinion, index) => operationalOpinionResponse(opinion, index, deviceApartmentCounts))
+    .map((opinion, index) => {
+      const response = operationalOpinionResponse(opinion, index, deviceApartmentCounts);
+      if (!canReview && isOperationalOpinionPendingReview(opinion)) response.hasPhoto = false;
+      return response;
+    })
     .sort((a, b) => new Date(b.submittedAt || 0) - new Date(a.submittedAt || 0));
   const pendingIncidents = opinionIncidents.filter((incident) => incident.status === "pending");
   const resolvedIncidents = opinionIncidents.filter((incident) => incident.status === "resolved");
@@ -10461,9 +10477,9 @@ async function handleRequest(req, res) {
         });
       }
 
-      const reviewApproval = req.method === "PATCH" && url.searchParams.get("view") === "opinion-review";
+      const reviewUpdate = req.method === "PATCH" && url.searchParams.get("view") === "opinion-review";
       const reviewer = operationalAccessProfile(req, url, true);
-      const access = reviewer || (!reviewApproval && operationalAccessProfile(req, url));
+      const access = reviewer || (!reviewUpdate && operationalAccessProfile(req, url));
       if (!access) return forbidden(res);
       if (url.searchParams.get("authOnly") === "1") {
         return json(res, 200, { ok: true, profile: access });
@@ -10471,6 +10487,11 @@ async function handleRequest(req, res) {
 
       const restrictedToHotel = access.role === "plaza" || access.role === "leader";
       const allowedHotels = access.hotels || [access.hotel].filter(Boolean);
+      const portalProfile = req.portalProfile;
+      const canReview = portalProfile?.canReviewOpinions === true && (
+        access.role === "leader" || portalProfile.roles?.includes("admin_geral") ||
+        portalProfile.environments?.includes("opinarios_rede")
+      );
       if (req.method === "GET" && url.searchParams.get("view") === "opinion-image") {
         const requestedHotel = url.searchParams.get("hotel");
         if (requestedHotel && (!Object.hasOwn(OPERATIONAL_HOTELS_BY_SLUG, requestedHotel) ||
@@ -10479,7 +10500,8 @@ async function handleRequest(req, res) {
           return await sendOperationalOpinionImage(
             res,
             url.searchParams.get("id"),
-            requestedHotel || (restrictedToHotel ? access.hotel : "")
+            requestedHotel || (restrictedToHotel ? access.hotel : ""),
+            canReview
           );
         } catch (error) {
           return json(res, Number(error.statusCode || 500), {
@@ -10489,13 +10511,16 @@ async function handleRequest(req, res) {
           });
         }
       }
-      if (reviewApproval) {
+      if (reviewUpdate) {
+        if (!canReview) {
+          return json(res, 403, { ok: false, message: "Seu acesso não inclui a revisão de opiniários." });
+        }
         const hotel = url.searchParams.get("hotel");
         if (!hotel || !Object.hasOwn(OPERATIONAL_HOTELS_BY_SLUG, hotel) ||
           (restrictedToHotel && !allowedHotels.includes(hotel))) return forbidden(res);
         try {
           const actor = String(access.displayName || access.username).trim();
-          await approveOperationalOpinion(await readJsonBody(req), hotel, actor);
+          await completeOperationalOpinionReview(await readJsonBody(req), hotel, actor);
           return json(res, 200, { ok: true, simulated: process.env.VERCEL_ENV === "preview" });
         } catch (error) {
           return json(res, Number(error.statusCode || 500), {
@@ -10530,8 +10555,8 @@ async function handleRequest(req, res) {
           return forbidden(res);
         }
         return json(res, 200, await buildOperationalHotelPayload(periodFromUrl(url), {
-          canReview: Boolean(reviewer),
-          refreshOpinions: Boolean(reviewer) && url.searchParams.get("refresh") === "1"
+          canReview,
+          refreshOpinions: canReview && url.searchParams.get("refresh") === "1"
         }));
       }
       if (restrictedToHotel) return forbidden(res);

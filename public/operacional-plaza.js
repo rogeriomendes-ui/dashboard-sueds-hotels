@@ -704,7 +704,7 @@ function openOpinionReviewDialog() {
   const list = byId("opinionReviewList");
   byId("opinionReviewPeriod").textContent = `${CURRENT_HOTEL.label} • ${opinionPeriodLabel()}`;
   const instructions = "Confira cada foto. Para marcações em branco ou ambíguas, selecione “Sem nota”.";
-  byId("opinionReviewStatus").textContent = state.data.opinionReviewPreview ? `Ambiente de teste. As aprovações são simuladas. ${instructions}` : instructions;
+  byId("opinionReviewStatus").textContent = state.data.opinionReviewPreview ? `Ambiente de teste. As aprovações e os descartes são simulados. ${instructions}` : instructions;
   list.innerHTML = reviews.map((opinion) => `
     <details class="opinion-response-card">
       <summary><span class="opinion-response-identity">
@@ -726,7 +726,10 @@ function openOpinionReviewDialog() {
           `).join("")}
         </div>
         <p role="status" data-review-message></p>
-        <button type="submit" ${opinion.fields.length ? "" : "disabled"}>Aprovar opiniário</button>
+        <div class="opinion-review-actions">
+          <button type="submit" ${opinion.fields.length ? "" : "disabled"}>Aprovar opiniário</button>
+          <button type="button" data-review-discard>Descartar foto</button>
+        </div>
       </form>
     </details>
   `).join("");
@@ -734,16 +737,20 @@ function openOpinionReviewDialog() {
   refreshIcons();
 }
 
-async function saveOpinionReview(event) {
-  event.preventDefault();
-  const form = event.target;
-  const button = form.querySelector('[type="submit"]');
-  if (button.disabled) return;
+async function saveOpinionReview(form, action) {
+  if (form.dataset.saving === "true") return;
+  const discard = action === "discard";
+  if (discard && !window.confirm("Descartar esta foto da fila? Depois, envie uma nova foto da mesma ficha.")) return;
+  const buttons = [...form.querySelectorAll(".opinion-review-actions button:not(:disabled)")];
   const message = form.querySelector("[data-review-message]");
-  const ratings = Object.fromEntries(Array.from(new FormData(form), ([key, value]) => [
-    key, value === "sem-nota" ? "" : value
-  ]));
-  button.disabled = true;
+  const body = { id: form.dataset.reviewId, action };
+  if (!discard) {
+    body.ratings = Object.fromEntries(Array.from(new FormData(form), ([key, value]) => [
+      key, value === "sem-nota" ? "" : value
+    ]));
+  }
+  form.dataset.saving = "true";
+  buttons.forEach((button) => { button.disabled = true; });
   message.textContent = "Salvando revisão...";
   let simulated = false;
   try {
@@ -751,14 +758,15 @@ async function saveOpinionReview(event) {
     const response = await fetch(`/api/operacional/tv?${params}`, {
       method: "PATCH",
       headers: { "content-type": "application/json", "x-dashboard-token": state.token },
-      body: JSON.stringify({ id: form.dataset.reviewId, ratings })
+      body: JSON.stringify(body)
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.message || "Não foi possível salvar a revisão.");
     simulated = Boolean(payload.simulated);
   } catch (error) {
     message.textContent = error.message;
-    button.disabled = false;
+    delete form.dataset.saving;
+    buttons.forEach((button) => { button.disabled = false; });
     return;
   }
   const card = form.closest("details");
@@ -769,10 +777,13 @@ async function saveOpinionReview(event) {
   if (simulated) {
     state.simulatedReviews.add(form.dataset.reviewId);
     renderQuality(state.data.evaluation);
-    status.textContent = "Aprovação simulada. A planilha de produção não foi alterada.";
+    status.textContent = discard
+      ? "Descarte simulado. A planilha de produção não foi alterada."
+      : "Aprovação simulada. A planilha de produção não foi alterada.";
     return;
   }
-  status.textContent = next ? "Opiniário aprovado." : "Opiniário aprovado. A fila do período está vazia.";
+  status.textContent = discard ? "Foto descartada. Envie uma nova foto da mesma ficha." : "Opiniário aprovado.";
+  if (!next) status.textContent += " A fila do período está vazia.";
   await load({ refreshOpinions: true }).catch(() => {
     status.textContent += " Atualize o painel para conferir o contador.";
   });
@@ -997,10 +1008,15 @@ setupFilters();
 setupIncidentStatusDialog();
 setupOpinionPhotoDialog();
 setupOpinionsDialog();
-byId("opinionReviewList").addEventListener("submit", saveOpinionReview);
+byId("opinionReviewList").addEventListener("submit", (event) => {
+  event.preventDefault();
+  saveOpinionReview(event.target, "approve");
+});
 byId("opinionReviewList").addEventListener("click", (event) => {
   const button = event.target.closest("[data-review-photo]");
   if (button) openOpinionPhoto(button.closest("form").dataset.reviewId);
+  const discard = event.target.closest("[data-review-discard]");
+  if (discard) saveOpinionReview(discard.closest("form"), "discard");
 });
 document.title = `${CURRENT_HOTEL.label} | TV Operacional`;
 byId("hotelPageName").textContent = CURRENT_HOTEL.label;
