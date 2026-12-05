@@ -8,7 +8,7 @@ function openDeskhotelGeneral({modal,hotels,today,request,siteGroups,channelKey,
   const automatic=make('section');
   const toggle=make('button','Carregando rotina diária…');toggle.type='button';toggle.disabled=true;
   const autoStatus=make('p');autoStatus.setAttribute('role','status');
-  automatic.append(toggle,make('p','Após a primeira atualização diária do mapa, envia as tarifas SITE novas ou alteradas, com flutuações e ofertas vigentes, para todos os hotéis compatíveis. Abrange todas as noites futuras calculadas no RMS e preserva ajustes manuais e bloqueios. Ao ligar, inicia a partir de amanhã (horário de Brasília), mesmo com o painel fechado. Casas Sueds ainda não possui integração tarifária compatível.'),autoStatus);
+  automatic.append(toggle,make('p','Após cada atualização agendada do mapa (07:30, 13:30 e 18:30, horário de Brasília), envia as tarifas SITE novas ou alteradas, com flutuações e ofertas vigentes, para todos os hotéis compatíveis. Quando há mudança de preço, envia o resumo por e-mail. Abrange todas as noites futuras calculadas no RMS e preserva ajustes manuais e bloqueios. Ao ligar, inicia a partir de amanhã (horário de Brasília), mesmo com o painel fechado. Casas Sueds ainda não possui integração tarifária compatível.'),autoStatus);
   let autoConfig;
   function showAutomation(config){
     autoConfig=config;toggle.disabled=false;

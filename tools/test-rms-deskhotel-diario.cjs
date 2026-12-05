@@ -8,6 +8,7 @@ const {run,batches,localDay,handle}=require('../lib/rms-deskhotel-diario');
 const prefix='rms-deskhotel-diario/';
 const capturedAt=new Date().toISOString();
 const today=localDay(capturedAt);
+const scheduled=hour=>'scheduled-kpi-'+today.replace(/-/g,'')+hour+'-30';
 const night=(date=today)=>({date,tariffs:{'SITE Café':{proposed:{standard:123.45,luxo:200}},'SITE MAP':{proposed:{standard:150}}}});
 function fixture(enabled=true){
   const files=new Map([[prefix+'config.json',JSON.stringify({enabled,startDay:today})]]);
@@ -22,16 +23,16 @@ function fixture(enabled=true){
   const query=data=>({select(){return this;},eq(){return this;},is(){return this;},gte(){return this;},lte(){return this;},order(){return this;},range(){return Promise.resolve({data});},throwOnError(){return Promise.resolve({data});}});
   const db={storage:{from:()=>storage},from:table=>query(table==='hotels'?hotels:[])};
   const calls=[];
-  const args={db,capturedAt,loadSnapshot:async()=>({a:{days:[night()]},b:{days:[night()]}}),
+  const args={db,capturedAt,slot:scheduled(10),loadSnapshot:async()=>({a:{days:[night()]},b:{days:[night()]}}),
     sendBatch:async(db,code,values)=>{calls.push({code,values});return {queued:1,unchanged:2,observed:0,pending:0};}};
   return {args,calls,files};
 }
-test('uma execução diária mesmo com callbacks concorrentes e posteriores',async()=>{
+test('uma execução por horário mesmo com callbacks concorrentes e posteriores',async()=>{
   const {args,calls,files}=fixture();
   await Promise.all([run(args),run(args)]);
   await run(args);
   assert.equal(calls.length,2);
-  const state=JSON.parse(files.get(prefix+'runs/'+today+'.json'));
+  const state=JSON.parse(files.get(prefix+'runs/'+today+'T1030.json'));
   assert.equal(state.hotels.PLAZA.queued,1);
   assert.equal(state.hotels.CASAS.status,'sem_integracao');
   assert.equal(state.status,'com_pendencias');
@@ -90,7 +91,7 @@ test('e-mail só após o último lote gravado e sem repetir lotes na retentativa
   const f=fixture();let attempts=0;
   f.args.notify=async(db,state)=>{
     assert.equal(f.calls.length,2);
-    assert.ok(JSON.parse(f.files.get(prefix+'runs/'+today+'.json')).finishedAt);
+    assert.ok(JSON.parse(f.files.get(prefix+'runs/'+today+'T1030.json')).finishedAt);
     assert.equal(state.day,today);
     if(++attempts===1)throw Error('email indisponível');
   };
@@ -99,6 +100,41 @@ test('e-mail só após o último lote gravado e sem repetir lotes na retentativa
   assert.equal(attempts,2);
   const empty=fixture();
   empty.args.sendBatch=async()=>({queued:0,unchanged:1,observed:0,pending:0});
-  empty.args.notify=()=>assert.fail('sem gravação');
+  let checked=false;empty.args.notify=()=>{checked=true};
   await run(empty.args);
+  assert.ok(checked); // Mesmo sem POST, o resumo verifica se WEB ou NET mudou.
+});
+
+test('os três horários são independentes e callbacks manuais não disparam o CR',async()=>{
+  const f=fixture(),notified=new Set();
+  f.args.notify=async(_,state)=>notified.add(state.runKey);
+  for(const hour of [10,16,21]){
+    const args={...f.args,slot:scheduled(hour),capturedAt:today+'T'+hour+':47:00.000Z'};
+    await Promise.all([run(args),run(args)]);
+  }
+  await run({...f.args,slot:'manual-kpi-123'});
+  await run({...f.args,slot:undefined});
+  assert.equal(f.calls.length,6);
+  assert.equal(notified.size,3);
+});
+test('resumo por horário filtra repetições e inclui alteração exclusiva de oferta',async()=>{
+  const {build}=require('../lib/rms-resumo-diario');
+  const times=[10,16,21].map(hour=>today+'T'+hour+':47:00.000Z');
+  const files=times.map(t=>t.replace(/:/g,'-')+'.v2.json.gz');
+  const snapshots=[100,90,90].map(price=>({a:{days:[{date:today,rate:50,tariffs:{
+    'SITE Café':{current:{standard:100},proposed:{standard:price},levelLabel:'Manter'}
+  }}]}}));
+  const runs=times.map((capturedAt,i)=>({name:today+'T'+[10,16,21][i]+'30.json',
+    capturedAt,finishedAt:capturedAt,hotels:{PLAZA:{status:'concluido'}}}));
+  const storage={async list(folder){
+    return {data:folder.endsWith('/runs')?[...runs].reverse():files.map((name,i)=>({name,created_at:times[i]})).reverse()};
+  },async download(path){
+    const name=path.split('/').pop();
+    return {data:new Blob([path.includes('/runs/')?JSON.stringify(runs.find(r=>r.name===name)):
+      require('node:zlib').gzipSync(JSON.stringify(snapshots[files.indexOf(name)]))])};
+  }};
+  const q={select(){return this},eq(){return this},gte(){return this},lte(){return this},order(){return this},range(){return this},throwOnError:async()=>({data:[]})};
+  const hotels=new Map([['a',{name:'Plaza',code:'PLAZA'}]]);
+  assert.equal((await build(storage,today,hotels,times[1],{from:()=>q})).count,1);
+  assert.equal((await build(storage,today,hotels,times[2],{from:()=>q})).count,0);
 });
