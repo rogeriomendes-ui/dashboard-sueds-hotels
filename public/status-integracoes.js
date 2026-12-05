@@ -46,7 +46,7 @@
         card.append(heading);
         if (!c.available) { card.append(el('p', 'Aguardando captura completa')); $('cards').append(card); continue; }
         card.append(el('p', `Cobertura: ${date(c.from)} a ${date(c.to)}`), el('div', num(c.confirmed), 'integration-count'), el('p', 'reservas confirmadas no período filtrado'));
-        const clean = c.confirmed > 0 && !c.missing && !c.uncovered && !c.review && !c.cancellation_pending;
+        const clean = c.confirmed > 0 && !c.missing && !c.uncovered && !c.review;
         card.append(el('p', c.missing ? `${num(c.missing)} não localizadas no KPI` : clean ? 'Todas localizadas no KPI' : c.confirmed ? 'Há reservas sem conclusão' : 'Sem confirmadas no período', 'integration-result' + (clean ? ' good' : '')));
         card.append(el('p', `${num(c.matched)} localizadas · ${num(c.uncovered)} sem cobertura · ${num(c.review)} revisar`));
         if (c.manualFound) card.append(el('p', `Localizadas com marcação manual Achei: ${num(c.manualFound)}.`));
