@@ -91,6 +91,7 @@ const OPINION_FIELD_LABELS = {
   foodDinner: "Jantar"
 };
 const state = {
+  simulatedReviews: new Set(),
   data: null,
   filter: "pending",
   search: "",
@@ -337,14 +338,25 @@ function renderWordCloud(operations) {
 
 function renderQuality(evaluation) {
   const totalOpinions = Number(evaluation.totalOpinions ?? evaluation.opinions ?? 0);
-  const reviewOpinions = Number(evaluation.reviewOpinions || 0);
+  const simulatedCount = (state.data.opinionReviews || []).filter((opinion) => state.simulatedReviews.has(opinion.id)).length;
+  const reviewOpinions = Math.max(0, Number(evaluation.reviewOpinions || 0) - simulatedCount);
   const qrCodeOpinions = Number(evaluation.qrCodeOpinions || 0);
   const hasData = totalOpinions > 0;
   const score = safeScore(evaluation.finalScore);
   const color = scoreColor(evaluation.finalScore);
   byId("qualitySubtitle").textContent = hasData
-    ? `${integer.format(totalOpinions)} formulários • ${integer.format(qrCodeOpinions)} por QR Code${reviewOpinions ? ` • ${integer.format(reviewOpinions)} em revisão` : ""}`
+    ? `${integer.format(totalOpinions)} formulários • ${integer.format(qrCodeOpinions)} por QR Code`
     : "Sem opiniários no período";
+  if (reviewOpinions && state.data.opinionReviews) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "opinion-review-link";
+    button.textContent = `${integer.format(reviewOpinions)} em revisão`;
+    button.addEventListener("click", openOpinionReviewDialog);
+    byId("qualitySubtitle").append(" • ", button);
+  } else if (reviewOpinions) {
+    byId("qualitySubtitle").append(` • ${integer.format(reviewOpinions)} em revisão`);
+  }
   byId("hotelScore").textContent = formatScore(evaluation.finalScore);
   byId("scoreRing").style.setProperty("--score", score);
   byId("scoreRing").style.setProperty("--score-color", color);
@@ -658,11 +670,12 @@ function render(data) {
   refreshIcons();
 }
 
-async function load() {
+async function load({ refreshOpinions = false } = {}) {
   byId("lastUpdate").textContent = "Atualizando...";
   const token = await window.suedsManagerAuthReady;
   state.token = token;
   const params = new URLSearchParams({ view: "hotel", hotel: HOTEL_SLUG });
+  if (refreshOpinions) params.set("refresh", "1");
   if (state.periodMode === "day") params.set("date", byId("daySelect").value);
   else {
     params.set("month", byId("monthSelect").value);
@@ -683,6 +696,86 @@ function findIncident(incidentId) {
 
 function findOpinion(opinionId) {
   return (state.data?.opinionResponses || []).find((opinion) => opinion.id === opinionId);
+}
+
+function openOpinionReviewDialog() {
+  const reviews = (state.data?.opinionReviews || []).filter((opinion) => !state.simulatedReviews.has(opinion.id));
+  const ratingOptions = state.data?.opinionReviewRatings || [];
+  const list = byId("opinionReviewList");
+  byId("opinionReviewPeriod").textContent = `${CURRENT_HOTEL.label} • ${opinionPeriodLabel()}`;
+  const instructions = "Confira cada foto. Para marcações em branco ou ambíguas, selecione “Sem nota”.";
+  byId("opinionReviewStatus").textContent = state.data.opinionReviewPreview ? `Ambiente de teste. As aprovações são simuladas. ${instructions}` : instructions;
+  list.innerHTML = reviews.map((opinion) => `
+    <details class="opinion-response-card">
+      <summary><span class="opinion-response-identity">
+        <strong>${escapeHtml(opinion.guestName || "Opiniário sem nome")}</strong>
+        <small>${escapeHtml([opinion.apartment && `UH ${opinion.apartment}`, opinion.submittedAt && formatDateTime(opinion.submittedAt)].filter(Boolean).join(" • "))}</small>
+      </span></summary>
+      <form class="opinion-review-form" data-review-id="${escapeHtml(opinion.id)}">
+        <p>${escapeHtml(opinion.reason || "Aguardando conferência manual.")}</p>
+        ${opinion.hasPhoto ? '<button type="button" data-review-photo>Conferir foto</button>' : '<p>Foto indisponível nesta ficha.</p>'}
+        <div class="opinion-review-fields">
+          ${opinion.fields.map(({ key, label, score }) => `
+            <label>${escapeHtml(OPINION_FIELD_LABELS[key] || label)}
+              <select name="${escapeHtml(key)}" required>
+                <option value="" disabled ${Number.isFinite(score) ? "" : "selected"}>Selecione</option>
+                <option value="sem-nota">Sem nota</option>
+                ${ratingOptions.map((rating, index) => `<option ${score === 100 - index * 25 ? "selected" : ""}>${escapeHtml(rating)}</option>`).join("")}
+              </select>
+            </label>
+          `).join("")}
+        </div>
+        <p role="status" data-review-message></p>
+        <button type="submit" ${opinion.fields.length ? "" : "disabled"}>Aprovar opiniário</button>
+      </form>
+    </details>
+  `).join("");
+  byId("opinionReviewDialog").showModal();
+  refreshIcons();
+}
+
+async function saveOpinionReview(event) {
+  event.preventDefault();
+  const form = event.target;
+  const button = form.querySelector('[type="submit"]');
+  if (button.disabled) return;
+  const message = form.querySelector("[data-review-message]");
+  const ratings = Object.fromEntries(Array.from(new FormData(form), ([key, value]) => [
+    key, value === "sem-nota" ? "" : value
+  ]));
+  button.disabled = true;
+  message.textContent = "Salvando revisão...";
+  let simulated = false;
+  try {
+    const params = new URLSearchParams({ view: "opinion-review", hotel: HOTEL_SLUG });
+    const response = await fetch(`/api/operacional/tv?${params}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", "x-dashboard-token": state.token },
+      body: JSON.stringify({ id: form.dataset.reviewId, ratings })
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.message || "Não foi possível salvar a revisão.");
+    simulated = Boolean(payload.simulated);
+  } catch (error) {
+    message.textContent = error.message;
+    button.disabled = false;
+    return;
+  }
+  const card = form.closest("details");
+  const next = card.nextElementSibling || card.previousElementSibling;
+  card.remove();
+  (next?.querySelector("summary") || byId("opinionReviewDialog").querySelector(".dialog-close")).focus();
+  const status = byId("opinionReviewStatus");
+  if (simulated) {
+    state.simulatedReviews.add(form.dataset.reviewId);
+    renderQuality(state.data.evaluation);
+    status.textContent = "Aprovação simulada. A planilha de produção não foi alterada.";
+    return;
+  }
+  status.textContent = next ? "Opiniário aprovado." : "Opiniário aprovado. A fila do período está vazia.";
+  await load({ refreshOpinions: true }).catch(() => {
+    status.textContent += " Atualize o painel para conferir o contador.";
+  });
 }
 
 function releaseOpinionPhoto() {
@@ -707,7 +800,8 @@ function rotateOpinionPhoto(direction) {
 }
 
 async function openOpinionPhoto(incidentId) {
-  const incident = findIncident(incidentId) || findOpinion(incidentId);
+  const incident = findIncident(incidentId) || findOpinion(incidentId)
+    || state.data?.opinionReviews?.find((opinion) => opinion.id === incidentId);
   if (!incident?.id) return;
 
   releaseOpinionPhoto();
@@ -724,7 +818,7 @@ async function openOpinionPhoto(incidentId) {
   refreshIcons();
 
   try {
-    const params = new URLSearchParams({ view: "opinion-image", id: incident.id });
+    const params = new URLSearchParams({ view: "opinion-image", hotel: HOTEL_SLUG, id: incident.id });
     const response = await fetch(`/api/operacional/tv?${params.toString()}`, {
       cache: "no-store",
       headers: { "x-dashboard-token": state.token }
@@ -903,6 +997,11 @@ setupFilters();
 setupIncidentStatusDialog();
 setupOpinionPhotoDialog();
 setupOpinionsDialog();
+byId("opinionReviewList").addEventListener("submit", saveOpinionReview);
+byId("opinionReviewList").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-review-photo]");
+  if (button) openOpinionPhoto(button.closest("form").dataset.reviewId);
+});
 document.title = `${CURRENT_HOTEL.label} | TV Operacional`;
 byId("hotelPageName").textContent = CURRENT_HOTEL.label;
 byId("qualityTitle").textContent = CURRENT_HOTEL.label;

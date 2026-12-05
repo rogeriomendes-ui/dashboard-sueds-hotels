@@ -7,7 +7,7 @@
     <title>SUEDS Plaza | TV Operacional</title>
     <link rel="stylesheet" href="/operational-auth.css">
     <script src="/operational-auth.js?v=20260807-portal-auth"></script>
-    <link rel="stylesheet" href="/operacional-plaza.css?v=20261016-qr-filter">
+    <link rel="stylesheet" href="/operacional-plaza.css?v=20261205-opiniao-revisao">
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
   </head>
   <body>
@@ -264,6 +264,24 @@
       </article>
     </dialog>
 
+    <dialog id="opinionReviewDialog" class="opinions-dialog" aria-labelledby="opinionReviewTitle">
+      <article>
+        <header>
+          <div>
+            <h2 id="opinionReviewTitle">Revisão de opiniários</h2>
+            <p id="opinionReviewPeriod"></p>
+          </div>
+          <form method="dialog">
+            <button class="dialog-close" aria-label="Fechar">
+              <i data-lucide="x" aria-hidden="true"></i>
+            </button>
+          </form>
+        </header>
+        <p id="opinionReviewStatus" class="opinion-review-status" role="status"></p>
+        <div id="opinionReviewList" class="opinions-list"></div>
+      </article>
+    </dialog>
+
     <dialog id="opinionPhotoDialog" class="opinion-photo-dialog" aria-labelledby="opinionPhotoTitle">
       <article>
         <header>
@@ -290,7 +308,7 @@
       </article>
     </dialog>
 
-    <script src="/operacional-plaza.js?v=20261202-opinarios"></script>
+    <script src="/operacional-plaza.js?v=20261205-opiniao-revisao"></script>
     <script src="/operacional-print.js?v=20261107"></script>
   </body>
 </html>
