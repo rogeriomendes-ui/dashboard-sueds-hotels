@@ -279,7 +279,7 @@ function parseOperationalSession(token) {
   }
 }
 
-function operationalAccessProfile(req, url) {
+function operationalAccessProfile(req, url, requireAuthentication = false) {
   if (req.portalProfile?.roles?.includes("admin_geral") || req.portalProfile?.environments?.includes("opinarios_rede")) {
     return { role: "manager", username: "gestor", displayName: req.portalProfile.name || "Gestor", hotel: "*", hotels: ["*"] };
   }
@@ -297,11 +297,15 @@ function operationalAccessProfile(req, url) {
       return { role: "leader", username: normalizeAccessUsername(req.portalProfile.email), displayName: req.portalProfile.name, hotel: hotelSlugs[0], hotels: hotelSlugs };
     }
   }
+  const provided = getHeader(req, "x-dashboard-token");
+  if (requireAuthentication && GESTORES_ACCESS_TOKEN && safeEqualText(provided, GESTORES_ACCESS_TOKEN)) {
+    return { role: "manager", username: "gestor", displayName: "Gestor", hotel: "*" };
+  }
+  if (requireAuthentication) return parseOperationalSession(provided);
   if (hasManagerAccess(req, url)) {
     return { role: "manager", username: "gestor", displayName: "Gestor", hotel: "*" };
   }
-  const provided = getHeader(req, "x-dashboard-token") || url.searchParams.get("access_token") || "";
-  return parseOperationalSession(provided);
+  return parseOperationalSession(provided || url.searchParams.get("access_token"));
 }
 
 function authenticateSellerUser(username, password) {
@@ -5506,6 +5510,7 @@ function normalizeOperationalOpinion(item) {
     incidentStatusActor: String(item["Responsavel Status Ocorrencia"] || "").trim(),
     incidentTreatmentNotes: String(item["Observacao Tratativa Ocorrencia"] || "").trim(),
     status: String(item.Status || "").trim(),
+    reviewReason: String(item["Observacao Revisao"] || "").trim(),
     confidence: parseDecimalNumber(item["Confianca %"]),
     origin: String(item.Origem || "").trim(),
     formVersion,
@@ -5545,6 +5550,21 @@ function hasAllRecognizedOperationalRatings(opinion) {
     : OPERATIONAL_REQUIRED_RATING_KEYS_BY_HOTEL[comparableKey(opinion.hotel)] || [];
   return requiredKeys.length > 0
     && requiredKeys.every((key) => Number.isFinite(opinion.fieldScores?.[key]));
+}
+
+function isOperationalOpinionPendingReview(opinion) {
+  return normalizeTextKey(opinion.status) === "revisao" && !isCurrentOperationalOpinion(opinion);
+}
+
+function operationalOpinionReviewFields(opinion) {
+  const fields = opinionOmrProfile({ hotel: opinion.hotel, formVersion: opinion.formVersion }).fields;
+  const ratingKeys = newOpinionRatingKeys(opinion.hotel, opinion.formVersion)
+    || new Set(OPERATIONAL_REQUIRED_RATING_KEYS_BY_HOTEL[comparableKey(opinion.hotel)] || []);
+  return fields.filter(([key]) => ratingKeys.has(key)).map(([key, label]) => ({
+    key,
+    label,
+    score: opinion.fieldScores[key]
+  }));
 }
 
 function isCurrentOperationalRecord(opinion) {
@@ -7659,8 +7679,8 @@ function demoOperationalOpinions() {
   });
 }
 
-async function loadOperationalOpinions() {
-  if (operationalCache.payload && Date.now() < operationalCache.expiresAt) {
+async function loadOperationalOpinions(refresh = false) {
+  if (!refresh && operationalCache.payload && Date.now() < operationalCache.expiresAt) {
     return operationalCache.payload;
   }
 
@@ -7792,7 +7812,97 @@ function operationalImageError(message, statusCode = 500) {
   return error;
 }
 
-async function sendOperationalOpinionImage(res, fileId, hotelSlug = "") {
+const operationalOpinionReviewsInProgress = new Set();
+
+async function completeOperationalOpinionReview(body, hotelSlug, actor) {
+  const fileId = String(body?.id || "");
+  if (!/^[A-Za-z0-9_-]{10,200}$/.test(fileId)) {
+    throw operationalImageError("Opiniário inválido.", 400);
+  }
+  const action = body.action ?? "approve";
+  if (!["approve", "discard"].includes(action)) {
+    throw operationalImageError("Ação de revisão inválida.", 400);
+  }
+  if (operationalOpinionReviewsInProgress.has(fileId)) {
+    throw operationalImageError("Já existe uma revisão em andamento para esta ficha.", 409);
+  }
+  operationalOpinionReviewsInProgress.add(fileId);
+  try {
+    const [opinions, queue] = await getSheetValueRanges(
+      ["Opinarios!A:AZ", "Revisao_Opinarios!A:I"], OPERATIONAL_SHEET_ID
+    );
+    const [headers = [], ...rows] = opinions;
+    const idIndex = headers.indexOf("ID Arquivo");
+    const hotelIndex = headers.indexOf("Hotel");
+    const hotel = comparableKey(OPERATIONAL_HOTELS_BY_SLUG[hotelSlug]);
+    const index = rows.findIndex((row) => row[idIndex] === fileId && comparableKey(row[hotelIndex]) === hotel);
+    if (index < 0) throw operationalImageError("Opiniário não encontrado neste hotel.", 404);
+
+    const item = rowsToObjectsAny([headers, rows[index]])[0];
+    const opinion = normalizeOperationalOpinion(item);
+    if (!isCurrentOperationalRecord(opinion) || !isOperationalOpinionPendingReview(opinion)) {
+      throw operationalImageError("A ficha já saiu da fila. Atualize o painel.", 409);
+    }
+
+    const now = new Date().toISOString();
+    const status = action === "discard" ? "Descartado" : "Aprovado";
+    const data = [];
+    const addCell = (tab, columns, row, header, value) => {
+      let position = columns.indexOf(header) + 1;
+      if (!position) throw new Error(`Coluna obrigatória ausente: ${header}`);
+      let column = "";
+      while (position > 0) {
+        position -= 1;
+        column = String.fromCharCode(65 + position % 26) + column;
+        position = Math.floor(position / 26);
+      }
+      data.push({ range: `${tab}!${column}${row}`, values: [[value]] });
+    };
+
+    const values = {
+      Status: status,
+      "Responsavel Revisao": actor,
+      "Data Revisao": now
+    };
+    if (action === "approve") {
+      const fields = operationalOpinionReviewFields(opinion);
+      const ratings = body.ratings;
+      if (!fields.length || !ratings || Object.keys(ratings).length !== fields.length ||
+        fields.some(({ key }) => ratings[key] !== "" && !PLAZA_OMR_RATING_OPTIONS.includes(ratings[key]))) {
+        throw operationalImageError("Confira todas as marcações antes de aprovar.", 400);
+      }
+      values["Nota Calculada %"] = opinionScoreFromRatings(ratings);
+      for (const { key, label } of fields) {
+        const field = OPERATIONAL_RATING_FIELDS.find((entry) => entry.key === key);
+        const existingHeaders = [...new Set([label, ...field.headers])].filter((header) => headers.includes(header));
+        if (!existingHeaders.length) throw new Error(`Coluna de avaliação ausente: ${label}`);
+        existingHeaders.forEach((header) => { values[header] = ratings[key]; });
+      }
+    }
+    Object.entries(values).forEach(([header, value]) => addCell("Opinarios", headers, index + 2, header, value));
+
+    const [queueHeaders = [], ...queueRows] = queue;
+    const queueIdIndex = queueHeaders.indexOf("ID Arquivo");
+    const queueHotelIndex = queueHeaders.indexOf("Hotel");
+    queueRows.forEach((row, offset) => {
+      if (row[queueIdIndex] !== fileId || comparableKey(row[queueHotelIndex]) !== hotel) return;
+      addCell("Revisao_Opinarios", queueHeaders, offset + 2, "Status Revisao", status);
+      addCell("Revisao_Opinarios", queueHeaders, offset + 2, "Responsavel", actor);
+      addCell("Revisao_Opinarios", queueHeaders, offset + 2, "Data Revisao", now);
+    });
+
+    if (process.env.VERCEL_ENV === "preview") return;
+    await sheetsRequestForSpreadsheet(OPERATIONAL_SHEET_ID, "/values:batchUpdate", {
+      method: "POST",
+      body: JSON.stringify({ valueInputOption: "RAW", data })
+    });
+    operationalCache = { expiresAt: 0, payload: null };
+  } finally {
+    operationalOpinionReviewsInProgress.delete(fileId);
+  }
+}
+
+async function sendOperationalOpinionImage(res, fileId, hotelSlug = "", canReview = false) {
   const normalizedFileId = String(fileId || "").trim();
   if (!/^[A-Za-z0-9_-]{10,200}$/.test(normalizedFileId)) {
     throw operationalImageError("Arquivo do opinario invalido.", 400);
@@ -7806,6 +7916,9 @@ async function sendOperationalOpinionImage(res, fileId, hotelSlug = "") {
     (!expectedHotel || comparableKey(item.hotel) === comparableKey(expectedHotel))
   ));
   if (!opinion) throw operationalImageError("Foto do opinario nao encontrada.", 404);
+  if (!canReview && isOperationalOpinionPendingReview(opinion)) {
+    throw operationalImageError("A foto exige a permissão de revisão de opiniários.", 403);
+  }
 
   const token = await getAccessToken("https://www.googleapis.com/auth/drive.readonly");
   const response = await fetch(
@@ -8007,10 +8120,10 @@ function operationalOpinionResponse(opinion, index, deviceApartmentCounts = new 
   };
 }
 
-async function buildOperationalHotelPayload(period = {}) {
+async function buildOperationalHotelPayload(period = {}, { canReview = false, refreshOpinions = false } = {}) {
   const selectedHotel = operationalHotelFromSlug(period.hotel);
   const [opinions, kpiDataset] = await Promise.all([
-    loadOperationalOpinions(),
+    loadOperationalOpinions(refreshOpinions),
     loadBiKpiReportsDataset()
   ]);
   const date = period.date || "";
@@ -8021,9 +8134,7 @@ async function buildOperationalHotelPayload(period = {}) {
     return samePeriod && comparableKey(opinion.hotel) === comparableKey(selectedHotel.name);
   });
   const evaluatedOpinions = hotelOpinions.filter(isCurrentOperationalOpinion);
-  const reviewOpinions = hotelOpinions.filter((opinion) => (
-    normalizeTextKey(opinion.status) === "revisao" && !isCurrentOperationalOpinion(opinion)
-  ));
+  const reviewOpinions = hotelOpinions.filter(isOperationalOpinionPendingReview);
   const evaluationBase = evaluatedOpinions.length
     ? summarizeOperationalHotel(selectedHotel.name, evaluatedOpinions)
     : emptyOperationalHotel(selectedHotel.name);
@@ -8048,12 +8159,19 @@ async function buildOperationalHotelPayload(period = {}) {
     );
   }
   const opinionIncidents = hotelOpinions
-    .map(opinionOperationalIncident)
+    .map((opinion, index) => opinionOperationalIncident(
+      !canReview && isOperationalOpinionPendingReview(opinion) ? { ...opinion, photoUrl: "" } : opinion,
+      index
+    ))
     .filter(Boolean)
     .sort((a, b) => new Date(a.requestedAt) - new Date(b.requestedAt));
   const deviceApartmentCounts = operationalOpinionDeviceApartmentCounts(hotelOpinions);
   const opinionResponses = hotelOpinions
-    .map((opinion, index) => operationalOpinionResponse(opinion, index, deviceApartmentCounts))
+    .map((opinion, index) => {
+      const response = operationalOpinionResponse(opinion, index, deviceApartmentCounts);
+      if (!canReview && isOperationalOpinionPendingReview(opinion)) response.hasPhoto = false;
+      return response;
+    })
     .sort((a, b) => new Date(b.submittedAt || 0) - new Date(a.submittedAt || 0));
   const pendingIncidents = opinionIncidents.filter((incident) => incident.status === "pending");
   const resolvedIncidents = opinionIncidents.filter((incident) => incident.status === "resolved");
@@ -8066,6 +8184,13 @@ async function buildOperationalHotelPayload(period = {}) {
     hotel: selectedHotel,
     evaluation,
     opinionResponses,
+    opinionReviews: canReview ? reviewOpinions.map((opinion, index) => ({
+      ...operationalOpinionResponse(opinion, index),
+      reason: opinion.reviewReason,
+      fields: operationalOpinionReviewFields(opinion)
+    })) : undefined,
+    opinionReviewRatings: PLAZA_OMR_RATING_OPTIONS,
+    opinionReviewPreview: process.env.VERCEL_ENV === "preview",
     operations: {
       summary: {
         pending: pendingIncidents.length,
@@ -10037,6 +10162,8 @@ function periodFromUrl(url) {
 function serveStatic(req, res) {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const aliases = {
+    "/operacional-plaza.js": "/public/operacional-plaza.js",
+    "/operacional-plaza.css": "/public/operacional-plaza.css",
     "/comunicados": "/comunicados.html",
     "/comunicados/admin": "/comunicados-admin.html",
     "/mesas-vip-reveillon": "/mesas-vip-reveillon.html",
@@ -10047,7 +10174,11 @@ function serveStatic(req, res) {
     "/Treinamentos/Admin": "/treinamentos-admin.html",
     "/treinamentos/admin": "/treinamentos-admin.html"
   };
-  const requested = aliases[url.pathname] || (url.pathname === "/" ? "/dashboard-tv.html" : url.pathname);
+  const isHotelDashboard = url.pathname === "/dashboard-operacional-plaza.html" ||
+    /^\/operacional\/(plaza|cabralia|segundo-sol|premium|trancoso|casas-arraial)$/.test(url.pathname);
+  const requested = isHotelDashboard
+    ? "/public/dashboard-operacional-plaza.html"
+    : aliases[url.pathname] || (url.pathname === "/" ? "/dashboard-tv.html" : url.pathname);
   const safePath = path.normalize(requested).replace(/^(\.\.[/\\])+/, "");
   const relativePath = safePath.replace(/^[/\\]+/, "");
   const candidates = [
@@ -10346,7 +10477,9 @@ async function handleRequest(req, res) {
         });
       }
 
-      const access = operationalAccessProfile(req, url);
+      const reviewUpdate = req.method === "PATCH" && url.searchParams.get("view") === "opinion-review";
+      const reviewer = operationalAccessProfile(req, url, true);
+      const access = reviewer || (!reviewUpdate && operationalAccessProfile(req, url));
       if (!access) return forbidden(res);
       if (url.searchParams.get("authOnly") === "1") {
         return json(res, 200, { ok: true, profile: access });
@@ -10354,18 +10487,45 @@ async function handleRequest(req, res) {
 
       const restrictedToHotel = access.role === "plaza" || access.role === "leader";
       const allowedHotels = access.hotels || [access.hotel].filter(Boolean);
+      const portalProfile = req.portalProfile;
+      const canReview = portalProfile?.canReviewOpinions === true && (
+        access.role === "leader" || portalProfile.roles?.includes("admin_geral") ||
+        portalProfile.environments?.includes("opinarios_rede")
+      );
       if (req.method === "GET" && url.searchParams.get("view") === "opinion-image") {
+        const requestedHotel = url.searchParams.get("hotel");
+        if (requestedHotel && (!Object.hasOwn(OPERATIONAL_HOTELS_BY_SLUG, requestedHotel) ||
+          (restrictedToHotel && !allowedHotels.includes(requestedHotel)))) return forbidden(res);
         try {
           return await sendOperationalOpinionImage(
             res,
             url.searchParams.get("id"),
-            restrictedToHotel ? access.hotel : ""
+            requestedHotel || (restrictedToHotel ? access.hotel : ""),
+            canReview
           );
         } catch (error) {
           return json(res, Number(error.statusCode || 500), {
             ok: false,
             error: "operational_opinion_image_failed",
             message: error.message
+          });
+        }
+      }
+      if (reviewUpdate) {
+        if (!canReview) {
+          return json(res, 403, { ok: false, message: "Seu acesso não inclui a revisão de opiniários." });
+        }
+        const hotel = url.searchParams.get("hotel");
+        if (!hotel || !Object.hasOwn(OPERATIONAL_HOTELS_BY_SLUG, hotel) ||
+          (restrictedToHotel && !allowedHotels.includes(hotel))) return forbidden(res);
+        try {
+          const actor = String(access.displayName || access.username).trim();
+          await completeOperationalOpinionReview(await readJsonBody(req), hotel, actor);
+          return json(res, 200, { ok: true, simulated: process.env.VERCEL_ENV === "preview" });
+        } catch (error) {
+          return json(res, Number(error.statusCode || 500), {
+            ok: false,
+            message: error.statusCode ? error.message : "Não foi possível salvar a revisão."
           });
         }
       }
@@ -10394,7 +10554,10 @@ async function handleRequest(req, res) {
         if (restrictedToHotel && !allowedHotels.includes(normalizeAccessUsername(url.searchParams.get("hotel")))) {
           return forbidden(res);
         }
-        return json(res, 200, await buildOperationalHotelPayload(periodFromUrl(url)));
+        return json(res, 200, await buildOperationalHotelPayload(periodFromUrl(url), {
+          canReview,
+          refreshOpinions: canReview && url.searchParams.get("refresh") === "1"
+        }));
       }
       if (restrictedToHotel) return forbidden(res);
       return json(res, 200, await buildOperationalTvPayload(periodFromUrl(url)));

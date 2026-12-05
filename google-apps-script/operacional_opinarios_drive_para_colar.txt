@@ -490,6 +490,7 @@ function reprocessarOpinariosPorFiltro_(title, shouldProcess) {
 
   for (let rowNumber = 2; rowNumber <= lastRow; rowNumber += 1) {
     const row = opinionsSheet.getRange(rowNumber, 1, 1, opinionHeaders.length).getValues()[0];
+    if (String(row[headerIndexes.Status] || "").trim() === "Descartado") continue;
     const fileId = String(row[headerIndexes["ID Arquivo"]] || "").trim();
     const hotel = String(row[headerIndexes.Hotel] || "").trim() || "Nao identificado";
     const status = String(row[headerIndexes.Status] || "").trim();

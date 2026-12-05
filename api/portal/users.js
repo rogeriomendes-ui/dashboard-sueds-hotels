@@ -28,6 +28,7 @@ async function catalog(supabase) {
     { slug: "rms", name: "RMS", description: "Painel e configurações de simulação de tarifas no Comercial.", sort_order: 49, status: "active" },
     { slug: "inventario", name: "Atualizações de inventário", description: "Acesso às atualizações de inventário dos hotéis.", sort_order: 50, status: "active" },
     { slug: "status_integracoes", name: "Status integrações", description: "Conferência das reservas confirmadas nos canais versus as capturas do KPI.", sort_order: 49, status: "active" },
+    { slug: "revisao_opinarios", name: "Revisão de opiniários", description: "Permite abrir a fila, conferir fotos, corrigir notas e aprovar nos hotéis já autorizados.", sort_order: 55, status: "active" },
     {
       slug: "bi_relatorios",
       name: "BI - Relatórios",
