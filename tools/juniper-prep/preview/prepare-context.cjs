@@ -9,7 +9,7 @@ function copy(from,to){
   fs.mkdirSync(path.dirname(to),{recursive:true});
   fs.copyFileSync(from,to,fs.constants.COPYFILE_EXCL);
 }
-for(const name of ['Dockerfile.vercel','package.json','package-lock.json','vercel.json','server.cjs','.vercelignore','.dockerignore']){
+for(const name of ['Dockerfile.vercel','package.json','package-lock.json','vercel.json','server.cjs','commit-snapshot.cjs','.vercelignore','.dockerignore']){
   copy(path.join(__dirname,name),path.join(dest,name));
 }
 for(const name of ['juniper-archive.cjs','juniper-conference.cjs','dot-channel-reports.cjs','juniper-hotel-batch.cjs']){

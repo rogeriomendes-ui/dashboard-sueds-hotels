@@ -38,8 +38,9 @@ function alignHotelWindows(captures, collector) {
   });
 }
 
-async function handle({source,id,action,file,part,data,files}, store, publish, loadCollector = name => require('../channels/src/'+name+'.cjs')) {
+async function handle({source,id,action,file,part,data,files}, store, publish, loadCollector = name => require('../channels/src/'+name+'.cjs'), diagnostic) {
   check(['juniper','cvc'].includes(source) && /^[a-f0-9]{64}$/.test(id));
+  diagnostic?.('TRANSPORT_'+action.toUpperCase());
   const prefix = 'dot-'+source+'-'+id;
   async function save(key,value) {
     const read = () => store.loadOmnibeesImport(prefix,key);
@@ -80,13 +81,16 @@ async function handle({source,id,action,file,part,data,files}, store, publish, l
         check(stored?.data); parts.push(Buffer.from(stored.data,'base64'));
       }
       const bytes = Buffer.concat(parts);
+      diagnostic?.('FILE_INTEGRITY',i);
       check(bytes.length === entry.bytes && hash(bytes) === entry.sha256);
       await fs.writeFile(path.join(dir,entry.name),bytes,{flag:'wx',mode:0o600});
     }
+    diagnostic?.('MANIFEST_FORMAT');
     const entries = JSON.parse(await fs.readFile(path.join(dir,'manifest.json'),'utf8'));
     if (source === 'juniper' && entries?.format === 'juniper-hotel-v1') {
-      return await completeJuniperHotels(entries, manifest.files, loadCollector(source), dir, prefix, id, publish);
+      return await completeJuniperHotels(entries, manifest.files, loadCollector(source), dir, prefix, id, publish, diagnostic);
     }
+    if (diagnostic && source === 'juniper') throw Error('DEDICATED_BATCH_REQUIRED');
     check(Array.isArray(entries) && entries.length && entries.length<=300);
     const collector = loadCollector(source);
     const captures = [];
@@ -120,7 +124,7 @@ async function handle({source,id,action,file,part,data,files}, store, publish, l
     return publish({source,verified:true,requestId:prefix,capturedAt,from:result.from,to:result.to,records,archiveSha256:id});
   } finally { await fs.rm(dir,{recursive:true,force:true}); }
 }
-async function completeJuniperHotels(plan, files, collector, dir, prefix, archiveSha256, publish) {
+async function completeJuniperHotels(plan, files, collector, dir, prefix, archiveSha256, publish, diagnostic) {
   const {period, capturedAt, entries} = plan;
   check(typeof capturedAt === 'string' && /T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(capturedAt) &&
     Number.isFinite(Date.parse(capturedAt)) && Date.parse(capturedAt) <= Date.now()+60000);
@@ -145,10 +149,13 @@ async function completeJuniperHotels(plan, files, collector, dir, prefix, archiv
     }
     check(uploaded.has(e.file) && !used.has(e.file) && e.file === path.basename(e.file));
     used.add(e.file);
+    diagnostic?.('XLS_NORMALIZATION',entries.indexOf(e));
     const parsed = collector.readXls(path.join(dir,e.file),e.period,e.inputRows,e.lineFilter,e.queryPeriod);
+    diagnostic?.('ENTRY_VALIDATION',entries.indexOf(e));
     captures.push({...parsed,hotel:e.hotel,period:e.period,lineFilter:e.lineFilter,capturedAt:e.capturedAt});
     return parsed;
   });
+  diagnostic?.('MANIFEST_TOTALS');
   check(used.size === uploaded.size);
   if (plan.expectedCounts) check(plan.expectedCounts.sourceRows === counts.sourceRows &&
     plan.expectedCounts.reservations === counts.reservations);
@@ -161,12 +168,14 @@ async function completeJuniperHotels(plan, files, collector, dir, prefix, archiv
     if (expected.rows === 0) continue; // Empty evidence was validated by prepare.
     const hotelDir = path.join(dir, 'hotel-'+index);
     await fs.mkdir(hotelDir);
+    diagnostic?.('HOTEL_SQLITE',index);
     const result = collector.publish(alignHotelWindows(captures.filter(c => c.hotel === hotel),collector),hotelDir,asOf,path.join(hotelDir,'base.sqlite'));
     check(result.verified === true && result.from === period.from && result.to === period.to &&
       result.found === expected.rows && result.reservations === expected.reservations);
   }
   const records = captures.flatMap(c => c.records.map(r=>({hotel:r.hotel,code:r.code,status:r.state,
     lineStatus:r.lineState,saleDate:r.sold,checkin:r.checkin,checkout:r.checkout,guest:r.guest})));
+  diagnostic?.('SNAPSHOT_COMPOSE');
   return publish({source:'juniper',format:'juniper-hotel-v1',verified:true,requestId:prefix,capturedAt:new Date(capturedAt).toISOString(),
     from:period.from,to:period.to,records,archiveSha256});
 }

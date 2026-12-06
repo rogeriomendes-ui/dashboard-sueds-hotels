@@ -9,7 +9,7 @@ COPY --from=deps /deps/node_modules ./node_modules
 COPY src ./src
 COPY public ./public
 COPY normalizers /app/omnibees-import/channels/tools
-COPY server.cjs ./
+COPY server.cjs commit-snapshot.cjs ./
 ENV NODE_PATH=/opt/production-node-modules
 RUN ln -s /runner/shared /preview/shared && node -e "require('./src/dot-channel-reports.cjs'); require('./src/juniper-conference.cjs'); const c=require('/app/omnibees-import/channels/src/juniper.cjs'); if(typeof c.validateChunk !== 'function')process.exit(1)"
 USER postgres

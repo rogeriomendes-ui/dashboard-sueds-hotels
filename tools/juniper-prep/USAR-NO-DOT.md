@@ -1,5 +1,15 @@
 # Uso pelo Dot
 
+## Diagnóstico da conferência de 06/12/2026
+
+Preview privado de diagnóstico: https://sueds-juniper-hml-20261129-59l1akni0-sueds1.vercel.app . A autenticação continua sendo a da equipe Vercel. O armazenamento de teste usa um prefixo próprio.
+
+O evento do preview anterior às 12h38min35s de Brasília registrou somente `HML_REQUEST_FAILED Error`. Os metadados do lote arquivado cobriram os oito pares com nove arquivos e a lista de partes estava completa. Os hashes declarados no índice e no manifesto coincidiram. A conferência de metadados não abre os XLS. Plaza/OK já declarava 1.346 linhas originais e 1.345 elegíveis. Esses fatos não justificam regenerar o manifesto.
+
+Para reproduzir a massa fictícia, execute `python tools/juniper-prep/preview/fixture.py caminho-novo.zip`, prepare o ZIP com `prepare-dot.py` e use os nove XLS preparados e o manifesto no formulário de uma homologação com card anterior ao horário da massa. A conferência positiva tem dez linhas brutas, nove elegíveis e cinco reservas distintas por hotel/localizador. O card exibe 06/12/2026, 03:05:00, horário de Brasília. O reenvio dos mesmos bytes deve devolver o mesmo ID e SHA-256. O recibo 2 deste ensaio só tem significado junto ao ambiente e ao hash do lote.
+
+No teste negativo, somente na cópia fictícia do manifesto, declarar uma linha bruta a menos em Plaza/OK gera HTTP 422 com a etapa `XLS_NORMALIZATION` e o código `XLS_RAW_COUNT`. Os diagnósticos de XLS usam a posição da entrada no manifesto (começando em 1); os de integridade usam a posição no índice de transporte. O teste negativo não identifica a causa do incidente anterior.
+
 ## Preview isolado de 06/12/2026
 
 Abra https://sueds-juniper-hml-20261129-d56zgiupp-sueds1.vercel.app com uma conta autorizada na equipe Vercel do projeto. Selecione os XLS preparados e o manifesto de transporte. Guarde o recibo, confira o card e repita a seleção dos mesmos arquivos para conferir a idempotência. O horário do card corresponde ao horário da captura no manifesto.
