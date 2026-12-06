@@ -56,7 +56,7 @@
         groupRow('available', 'Disp.', cells(day => displayNumber(day.available), day =>
           day.available == null ? '' : day.available < 0 ? 'occupancy-over' : day.available <= 3 ? 'occupancy-low' : '')),
         detailRows('Disp.', 'available'),
-        groupRow('roomRate', 'Ocupação', cells(day => day.rate == null ? '—' : `${integer.format(day.rate)}%`, 'occupancy-rate')),
+        groupRow('roomRate', 'Tx. de Ocupação', cells(day => day.rate == null ? '—' : `${integer.format(day.rate)}%`, 'occupancy-rate')),
         detailRows('Ocup. %', 'roomRate', roomRate)
       ].join('');
       return `<article class="occupancy-hotel"><h2>${safe(item.hotel)} · ${integer.format(item.apartments)} apartamentos</h2><div class="occupancy-scroll"><table class="occupancy-table"><thead><tr><th class="occupancy-row-label">Mês</th>${days.map((day) => `<th class="occupancy-month">${safe(month.format(date(day.date)).replace(".", "").slice(0, 3))}</th>`).join("")}</tr><tr><th class="occupancy-row-label">Dia</th>${days.map((day) => `<th class="occupancy-day"><b>${safe(day.date.slice(8))}</b><small>${safe(weekday.format(date(day.date)).replace(".", ""))}</small></th>`).join("")}</tr></thead><tbody>${groups}</tbody></table></div></article>`;
@@ -83,17 +83,23 @@
       }
       const excluded = name => /^(?:concorrencia|reacomodacao)\b/i.test(String(name).trim().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
       const rateNames = [...new Set(days.flatMap(day => (day.channels?.cvc?.rates || []).map(rate => rate.name)))].filter(name => !excluded(name));
-      const roomNames = [...new Set(days.flatMap(day => Object.keys(day.channels?.cvc?.physicalRooms || {})))];
       const detailRowsCvc = [];
       const summaryRows = [];
-      const summaryCategories = ['Luxo', 'Standard', 'Suíte Master'];
       const ratesByDay = days.map(day => (day.channels?.cvc?.rates || []).filter(rate => !excluded(rate.name)));
-      const uniform = rateNames.length > 0 && ratesByDay.every(rates => !rates.length || (
-        rates.length === rateNames.length && rates.every(rate =>
-          Object.keys(rate.rooms || {}).length === summaryCategories.length &&
-          summaryCategories.every(category => Number.isSafeInteger(rate.rooms[category]) &&
-            rate.rooms[category] === rates[0].rooms?.[category]))
-      ));
+      const roomNames = [...new Set(ratesByDay.flatMap(rates => rates.flatMap(rate => Object.keys(rate.rooms || {}))))];
+      const commonByDay = ratesByDay.map(rates => {
+        const rooms = Object.create(null);
+        if (!rateNames.every(name => rates.some(rate => rate.name === name))) return { rooms };
+        for (const category of roomNames) {
+          const value = rates[0]?.rooms?.[category];
+          if (Number.isSafeInteger(value) && rates.every(rate => rate.rooms?.[category] === value)) {
+            rooms[category] = value;
+          }
+        }
+        return { rooms };
+      });
+      const summaryCategories = roomNames.filter(category => commonByDay.some(day => Object.hasOwn(day.rooms, category)));
+      const hasSummary = summaryCategories.length > 0;
       const tariffToggle = document.createElement('button');
       tariffToggle.type = 'button';
       const showTariffs = expanded => {
@@ -142,9 +148,9 @@
             toggle.setAttribute('aria-expanded', String(expanded));
             toggle.setAttribute('aria-label', (expanded ? 'Retrair' : 'Expandir') + ' categorias e tarifários CVC de ' + hotels[index].hotel);
             summaryRows.forEach(row => { row.hidden = !expanded; });
-            showTariffs(expanded && !uniform);
+            showTariffs(expanded && !hasSummary);
           };
-          setExpanded(false);
+          setExpanded(hasSummary);
           toggle.addEventListener('click', () => setExpanded(toggle.getAttribute('aria-expanded') === 'false'));
           arrows.forEach(arrow => arrow.addEventListener('click', () => toggle.click()));
           th.prepend(toggle, ' ');
@@ -181,9 +187,9 @@
           th.prepend(toggle, ' ');
         }
       }
-      for (const name of (uniform ? [null, ...rateNames] : rateNames)) {
+      for (const name of (hasSummary ? [null, ...rateNames] : rateNames)) {
         const summary = name === null;
-        const tariffDays = ratesByDay.map(rates => summary ? rates[0] : rates.find(rate => rate.name === name));
+        const tariffDays = summary ? commonByDay : ratesByDay.map(rates => rates.find(rate => rate.name === name));
         const categories = summary ? summaryCategories : roomNames.filter(room => tariffDays.some(rate => Object.hasOwn(rate?.rooms || {}, room)));
         const tbody = article.querySelector('tbody');
         if (!summary) {
@@ -201,7 +207,7 @@
           const roomName = category.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim().replace(/^APARTAMENTO\s+/, '');
           const code = roomAliases.get(roomName) || roomName;
           const row = tbody.insertRow();
-          row.hidden = true;
+          row.hidden = !summary;
           row.className = 'channel-row cvc-rate-room';
           const label = document.createElement('th');
           label.className = 'occupancy-row-label';
@@ -213,7 +219,7 @@
             const value = rate?.rooms?.[category];
             const td = row.insertCell();
             td.textContent = displayNumber(value);
-            td.title = [name ?? 'Todas as tarifas CVC', category, days[i].date, value == null ? 'Sem valor na consulta' : value + ' aptos carregados'].join(' · ');
+            td.title = [name ?? 'Todas as tarifas CVC', category, days[i].date, value == null ? (summary ? 'Sem quantidade comum confirmada' : 'Sem valor na consulta') : value + ' aptos carregados'].join(' · ');
             highlightExcess(td, value, days[i].roomTypes?.find(type => type.code === code)?.available);
           }
           (summary ? summaryRows : detailRowsCvc).push(row);
