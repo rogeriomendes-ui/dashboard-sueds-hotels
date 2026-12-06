@@ -67,9 +67,14 @@
         toggle.addEventListener('click', () => setExpanded(toggle.getAttribute('aria-expanded') === 'false'));
         cell.append(toggle, ' ' + label);
         header.append(cell);
-        const spacer = document.createElement('td');
-        spacer.colSpan = days.length;
-        header.append(spacer);
+        for (const day of days) {
+          const total = header.insertCell();
+          if (metric === 'roomRate') {
+            total.textContent = day.rate == null ? '—' : `${integer.format(day.rate)}%`;
+          } else {
+            total.textContent = displayNumber(day[metric === 'summary' ? 'apartments' : metric]);
+          }
+        }
         rows[0].before(header);
       }
       const excluded = name => /^(?:concorrencia|reacomodacao)\b/i.test(String(name).trim().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
