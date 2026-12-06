@@ -1,5 +1,16 @@
 # Uso pelo Dot
 
+## Preview isolado de 06/12/2026
+
+Abra https://sueds-juniper-hml-20261129-d56zgiupp-sueds1.vercel.app com uma conta autorizada na equipe Vercel do projeto. Selecione os XLS preparados e o manifesto de transporte. Guarde o recibo, confira o card e repita a seleção dos mesmos arquivos para conferir a idempotência. O horário do card corresponde ao horário da captura no manifesto.
+
+O projeto de homologação usa um armazenamento Blob privado próprio, vinculado apenas ao ambiente Preview. As partes do lote e o último snapshot persistem entre requisições. O importador usa o coletor Juniper, a composição da conferência e um KPI de teste. O acesso ao formulário exige a proteção de deployment da Vercel. O recibo do preview vale exclusivamente para homologação.
+
+Para reproduzir o pacote de build, use `node tools/juniper-prep/preview/prepare-context.cjs PASTA_NOVA`. Os arquivos de reserva ficam fora do contexto de build.
+
+## Histórico do fluxo operacional de novembro
+
+
 **Estado:** Portal publicado pelo PR 96. O serviço de importação foi corrigido e testado com seu coletor real, mas ainda aguarda preview e aprovação da versão atual. Não iniciar envio operacional até a publicação do serviço. Consulte SERVICE-RELEASE.md.
 
 Depois da instalação da versão revisada:
@@ -9,8 +20,8 @@ Depois da instalação da versão revisada:
 
        python prepare-dot.py --zip CAMINHO_DO_ZIP --sha256 SHA256_CONFERIDO --output PASTA_NOVA
 
-   O comando verifica os oito hashes/tamanhos, combinações de hotel/estado, período e contagens. Produz oito cópias com nomes próprios para o importador e um manifesto de transporte. Não envia nada, não altera o ZIP e não sobrescreve diretórios existentes.
-3. No formulário Juniper do Portal, selecione os nove arquivos produzidos e envie. O formulário verifica o card antes de transmitir e novamente antes de concluir; o servidor mantém a proteção transacional contra concorrência.
+   O comando verifica os hashes e tamanhos de todos os XLS, combinações de hotel/estado, período e contagens. Para cada combinação de hotel e estado, exige janelas consecutivas cobrindo todo o período. Produz cópias com nomes próprios para o importador e um manifesto de transporte. Não envia nada, não altera o ZIP e não sobrescreve diretórios existentes.
+3. No formulário Juniper do Portal, selecione todos os XLS preparados e o manifesto e envie. O formulário verifica o card antes de transmitir e novamente antes de concluir; o servidor mantém a proteção transacional contra concorrência.
 4. Só declare sucesso se aparecer “Carga conferida · ID …” e o card Juniper mostrar Nuvem, data, período, quatro hotéis e contagens correspondentes ao lote. O formulário também verifica o hash do lote retornado pelo servidor e o hash do card.
 5. Se houver falha de rede, recibo divergente ou captura mais recente, preserve os arquivos e confira o estado atual. Não altere a data do manifesto nem produza um novo ID para forçar reenvio. A repetição do mesmo lote retorna o mesmo recibo enquanto ele ainda for a captura atual.
 

@@ -1,0 +1,21 @@
+{
+  "services": {
+    "capture": {
+      "root": ".",
+      "entrypoint": "Dockerfile.vercel",
+      "functions": {
+        "**": {
+          "maxDuration": 180
+        }
+      }
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "capture"
+      }
+    }
+  ]
+}

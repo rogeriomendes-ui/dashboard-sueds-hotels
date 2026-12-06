@@ -9,6 +9,35 @@ const chunkSize = 1024 * 1024;
 const day = value => /^\d{4}-\d{2}-\d{2}$/.test(value || '') && new Date(value+'T12:00:00Z').toISOString().slice(0,10) === value;
 function check(ok) { if (!ok) throw Object.assign(Error('INVALID_REPORT_BATCH'),{status:422,code:'INVALID_REPORT_BATCH'}); }
 
+// The legacy SQLite verifier compares window starts across both line states.
+// Split only its in-memory inputs at the union of the two states' boundaries.
+// The uploaded XLS, manifest, hashes and published records remain the originals.
+function alignHotelWindows(captures, collector) {
+  const ends = [...new Set(captures.map(c => c.period.to))].sort();
+  return captures.flatMap(c => {
+    const cuts = ends.filter(end => c.period.from <= end && end <= c.period.to);
+    if (cuts.length === 1) return [c];
+    // Check original line controls before building controls for the subwindows.
+    collector.validateChunk(c);
+    let from = c.period.from;
+    return cuts.map(to => {
+      const period = {from, to};
+      const records = c.records.filter(r => from <= r.sold && r.sold <= to)
+        .map((r, index) => ({...r, line:index + 1}));
+      const totals = {lines:records.length, rooms:0, cents:0};
+      for (const record of records) {
+        totals.rooms += record.rooms;
+        totals.cents += record.cents;
+      }
+      from = new Date(Date.parse(to) + 86400000).toISOString().slice(0,10);
+      const br = day => day.split('-').reverse().join('/');
+      return {hotel:c.hotel,lineFilter:c.lineFilter,capturedAt:c.capturedAt,period,
+        start:br(period.from),end:br(to),sourceRows:records.length,inputRows:records.length,
+        excludedRows:0,records,controls:records.length ? {[c.hotel]:totals} : {}};
+    });
+  });
+}
+
 async function handle({source,id,action,file,part,data,files}, store, publish, loadCollector = name => require('../channels/src/'+name+'.cjs')) {
   check(['juniper','cvc'].includes(source) && /^[a-f0-9]{64}$/.test(id));
   const prefix = 'dot-'+source+'-'+id;
@@ -132,7 +161,7 @@ async function completeJuniperHotels(plan, files, collector, dir, prefix, archiv
     if (expected.rows === 0) continue; // Empty evidence was validated by prepare.
     const hotelDir = path.join(dir, 'hotel-'+index);
     await fs.mkdir(hotelDir);
-    const result = collector.publish(captures.filter(c => c.hotel === hotel),hotelDir,asOf,path.join(hotelDir,'base.sqlite'));
+    const result = collector.publish(alignHotelWindows(captures.filter(c => c.hotel === hotel),collector),hotelDir,asOf,path.join(hotelDir,'base.sqlite'));
     check(result.verified === true && result.from === period.from && result.to === period.to &&
       result.found === expected.rows && result.reservations === expected.reservations);
   }
