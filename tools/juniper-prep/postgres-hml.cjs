@@ -46,11 +46,12 @@ async function main(){
       return {verified:true,from,to,found:rows.length,reservations:new Set(rows.map(r=>r.hotel+'|'+r.code.toUpperCase())).size};
     }
   };
+  const afterCapture = hours => new Date(Date.parse(plan.capturedAt) + hours * 3600000).toISOString();
   let batch,inject=false;
   async function advanceNotebook(){
     const old=await head(),payload=structuredClone(old.payload);
     payload.generatedAt=new Date().toISOString();
-    payload.channels=payload.channels.map(c=>c.source==='juniper'?{...c,capturedAt:'2026-12-01T12:00:00Z',origin:'notebook',requestId:'fixture-newer',archiveSha256:undefined}:c);
+    payload.channels=payload.channels.map(c=>c.source==='juniper'?{...c,capturedAt:afterCapture(2),origin:'notebook',requestId:'fixture-newer',archiveSha256:undefined}:c);
     const result=await table().insert({source:'integration_status_v1',conference_parent:old.id,created_at:payload.generatedAt,period_month:'2026-11',payload});
     assert.ifError(result.error);
   }
@@ -71,7 +72,7 @@ async function main(){
   const verifiedCard=await readCard();
   assert.deepEqual((await head()).payload.channels.filter(c=>c.source!=='juniper'),initial.channels.filter(c=>c.source!=='juniper'));
   // A distinct, newer batch loses its CAS when Notebook arrives during composition.
-  const contender={...batch,requestId:'fixture-contender',capturedAt:'2026-11-30T12:00:00Z',archiveSha256:sha('contender')};
+  const contender={...batch,requestId:'fixture-contender',capturedAt:afterCapture(1),archiveSha256:sha('contender')};
   inject=true;
   await assert.rejects(publishBatch(contender,db,async()=>{if(inject){inject=false;await advanceNotebook();}return kpi;}),/CONFERENCE_WRITE_FAILED/);
   assert.equal((await readCard()).origin,'notebook');

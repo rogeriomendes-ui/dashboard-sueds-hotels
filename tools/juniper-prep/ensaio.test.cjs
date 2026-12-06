@@ -240,3 +240,70 @@ test('oito originais: pipeline dedicado e normalizador corrigido, sem gravar', {
   assert.equal(byXls.reduce((n,e)=>n+e.excluded,0),9);
   console.log(JSON.stringify({byXls,totals:normalized.counts}));
 });
+
+const preparedDirectory = process.env.TEST_JUNIPER_PREPARED;
+const nineFileFixture = process.env.TEST_JUNIPER_NINE_FILE_FIXTURE === '1';
+test('lote preparado: formulário, cliente Dot, reenvio e releitura SQLite', {skip:!preparedDirectory}, async t=>{
+  const {submitJuniperForm}=require('./portal-hml.cjs');
+  const realCollector=require(process.env.TEST_JUNIPER_COLLECTOR);
+  const h=isolatedDb();
+  t.after(()=>h.db.close());
+  const manifest=fs.readFileSync(path.join(preparedDirectory,'manifest.json'));
+  const plan=JSON.parse(manifest);
+  const files=new Map(plan.entries.map(e=>[e.file,fs.readFileSync(path.join(preparedDirectory,e.file))]));
+  const rows=[{name:'manifest.json',bytes:manifest},...[...files].map(([name,bytes])=>({name,bytes}))];
+  const expected={...expectation,...plan.expectedCounts,capturedAt:plan.capturedAt,...plan.period};
+  assert.equal(expected.sourceRows,nineFileFixture ? 9 : 3375);
+  assert.equal(expected.reservations,nineFileFixture ? 5 : 3296);
+  if(nineFileFixture){
+    assert.equal(files.size,9);
+    assert.equal(plan.entries.reduce((sum,e)=>sum+e.inputRows,0),10);
+  }
+  const memory=new Map();
+  const store={loadOmnibeesImport:async(p,k)=>memory.get(p+k),saveOmnibeesImport:async(p,k,v)=>memory.set(p+k,v)};
+  const collector={publish:realCollector.publish,validateChunk:realCollector.validateChunk,readXls(file,p,n,s,q){
+    const dates=[p.from,p.to,q.from,q.to].map(x=>x.split('-').reverse().join('/'));
+    const code='import json,sys; from normalize_juniper_local import normalize; a,b,c,d,n,s=sys.argv[2:]; print(json.dumps(normalize(sys.argv[1],a,b,int(n),s,c,d)))';
+    const proc=spawnSync(process.env.PYTHON || 'python',['-c',code,file,...dates,String(n),s],{
+      env:{...process.env,PYTHONDONTWRITEBYTECODE:'1',PYTHONPATH:path.join(__dirname,'normalizers')},maxBuffer:32*1024*1024});
+    assert.equal(proc.status,0,'Falha ao normalizar o XLS privado');
+    return JSON.parse(proc.stdout);
+  }};
+  const receive = nineFileFixture ? require(process.env.TEST_JUNIPER_RECEIVER).handle : handle;
+  const receipts=[];
+  async function send(body){
+    const result=await receive(body,store,b=>publishBatch(b,h.client,async()=>kpi),()=>nineFileFixture ? realCollector : collector);
+    if(body.action!=='complete')return result;
+    receipts.push(result);
+    return {...result,batchSha256:result.archiveSha256};
+  }
+  const fetch=async(url,opts={})=>{
+    const data=opts.method==='POST'?await send(JSON.parse(opts.body)):{cards:[await h.readCard()]};
+    return {ok:true,json:async()=>data};
+  };
+  const form=await submitJuniperForm(rows,fetch);
+  assert.equal(form.message,'Carga conferida · ID 2');
+  const replay=await sendBatch({manifest,files,expected,readCard:h.readCard,send});
+  assert.equal(replay.replayed,true);
+  assert.equal(replay.receiptId,'2');
+  assert.equal(replay.batchSha256,receipts[0].archiveSha256);
+  assert.equal(receipts.length,2);
+  assert.equal(h.db.prepare('select count(*) n from snapshots').get().n,2);
+  console.log(JSON.stringify({files:files.size,...replay}));
+});
+
+test('Dot valida a cobertura e o conteúdo antes de enviar',async()=>{
+  for(const scenario of ['gap','overlap','missing','hash','extra']){
+    const {plan,files}=synthetic();
+    const first=plan.entries[0];
+    if(scenario==='gap') first.period={...period,from:'2026-01-02'};
+    if(scenario==='overlap') plan.entries.push({...first});
+    if(scenario==='missing') plan.entries.pop();
+    if(scenario==='hash') files.set(first.file,Buffer.from('alterado'));
+    if(scenario==='extra') files.set('extra.xls',Buffer.from('extra'));
+    let reads=0,posts=0;
+    await assert.rejects(sendBatch({manifest:Buffer.from(JSON.stringify(plan)),files,expected:expectation,
+      readCard:()=>{reads++},send:()=>{posts++}}));
+    assert.equal(reads,0,scenario);assert.equal(posts,0,scenario);
+  }
+});
