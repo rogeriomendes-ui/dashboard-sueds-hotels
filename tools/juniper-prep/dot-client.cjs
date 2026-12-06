@@ -1,6 +1,6 @@
 'use strict';
 const {createHash} = require('node:crypto');
-const {verifyBeforeWrite,verifyAfterWrite} = require('./src/juniper-publication-guard.cjs');
+const {verifyBeforeWrite,verifyAfterWrite,verifyCoverage} = require('./src/juniper-publication-guard.cjs');
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const fail = code => { throw new Error(code); };
 
@@ -8,12 +8,13 @@ const fail = code => { throw new Error(code); };
 // automatic retries, deletion of originals, or default production destination.
 async function sendBatch({manifest,files,expected,readCard,send}) {
   const plan = JSON.parse(manifest.toString('utf8'));
-  if (plan.format !== 'juniper-hotel-v1' || plan.entries?.length !== 8 ||
+  if (plan.format !== 'juniper-hotel-v1' || !Array.isArray(plan.entries) ||
       expected.source !== 'juniper' || expected.kind !== 'reservas' ||
       plan.period?.from !== expected.from || plan.period?.to !== expected.to ||
       Date.parse(plan.capturedAt) !== Date.parse(expected.capturedAt)) fail('JUNIPER_MANIFEST_MISMATCH');
+  verifyCoverage(plan);
   const names = plan.entries.map(e=>e.file);
-  if (new Set(names).size !== 8 || files.size !== 8) fail('JUNIPER_FILES_MISMATCH');
+  if (names.length > 299 || names.includes('manifest.json') || new Set(names).size !== names.length || files.size !== names.length) fail('JUNIPER_FILES_MISMATCH');
   const buffers = new Map([['manifest.json',manifest]]);
   for (const e of [...plan.entries].sort((a,b)=>a.file.localeCompare(b.file,'en'))) {
     const bytes = files.get(e.file);

@@ -44,7 +44,35 @@ function verifyAfterWrite(expected, receipt, card) {
     brasilia: time, from: card.from, to: card.to, hotels: card.hotels,
     sourceRows: card.sourceRows, reservations: card.reservations };
 }
-const api = { verifyBeforeWrite, verifyAfterWrite };
+
+function verifyCoverage(manifest) {
+  const hotels = ['SUEDS CABRALIA','SUEDS PLAZA','SUEDS PREMIUM','SUEDS SEGUNDO SOL'];
+  const states = ['OK','Cancelada'];
+  const range = manifest.period;
+  if (!validPeriod(range) || !Array.isArray(manifest.entries) || manifest.entries.length > 300)
+    fail('JUNIPER_MANIFEST_MISMATCH');
+  const groups = new Map();
+  for (const entry of manifest.entries) {
+    const hotel = String(entry?.hotel ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toUpperCase();
+    const state = entry?.lineFilter, part = entry?.period, query = entry?.queryPeriod;
+    if (!hotels.includes(hotel) || !states.includes(state) || !validPeriod(part) || !validPeriod(query) ||
+        part.from < range.from || part.to > range.to || query.from > part.from || query.to < part.to)
+      fail('JUNIPER_MANIFEST_MISMATCH');
+    const key = hotel + '|' + state;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(part);
+  }
+  for (const hotel of hotels) for (const state of states) {
+    const parts = groups.get(hotel + '|' + state) || [];
+    let next = Date.parse(range.from);
+    for (const part of parts.sort((a,b)=>a.from.localeCompare(b.from))) {
+      if (Date.parse(part.from) !== next) throw Error('Os períodos Juniper devem ser contínuos, sem lacunas nem sobreposição.');
+      next = Date.parse(part.to) + 86400000;
+    }
+    if (next !== Date.parse(range.to) + 86400000) fail('JUNIPER_INCOMPLETE_COVERAGE');
+  }
+}
+const api = { verifyBeforeWrite, verifyAfterWrite, verifyCoverage };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else window.suedsJuniperImportGuard = api;
 
