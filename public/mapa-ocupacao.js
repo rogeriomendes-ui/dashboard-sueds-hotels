@@ -84,7 +84,6 @@
       const excluded = name => /^(?:concorrencia|reacomodacao)\b/i.test(String(name).trim().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
       const rateNames = [...new Set(days.flatMap(day => (day.channels?.cvc?.rates || []).map(rate => rate.name)))].filter(name => !excluded(name));
       const detailRowsCvc = [];
-      const summaryRows = [];
       const ratesByDay = days.map(day => (day.channels?.cvc?.rates || []).filter(rate => !excluded(rate.name)));
       const roomNames = [...new Set(ratesByDay.flatMap(rates => rates.flatMap(rate => Object.keys(rate.rooms || {}))))];
       const commonByDay = ratesByDay.map(rates => {
@@ -98,17 +97,7 @@
         }
         return { rooms };
       });
-      const summaryCategories = roomNames.filter(category => commonByDay.some(day => Object.hasOwn(day.rooms, category)));
-      const hasSummary = summaryCategories.length > 0;
-      const tariffToggle = document.createElement('button');
-      tariffToggle.type = 'button';
-      const showTariffs = expanded => {
-        tariffToggle.textContent = expanded ? '−' : '+';
-        tariffToggle.setAttribute('aria-expanded', String(expanded));
-        tariffToggle.setAttribute('aria-label', (expanded ? 'Recolher' : 'Expandir') + ' tarifas CVC de ' + hotels[index].hotel);
-        detailRowsCvc.forEach(row => { row.hidden = !expanded; });
-      };
-      tariffToggle.addEventListener('click', () => showTariffs(tariffToggle.getAttribute('aria-expanded') === 'false'));
+      const summaryCategories = ['Luxo', 'Standard', 'Suíte Master'];
       for (const [source, label] of [['omnibees', 'Omnibees'], ['juniper', 'Azul / Juniper'], ['cvc', 'Inventário · CVC']]) {
         const tr = document.createElement('tr'); tr.className = source === 'omnibees' ? 'channel-row channel-first' : 'channel-row';
         const th = document.createElement('th'); th.className = 'occupancy-row-label'; th.textContent = label; tr.append(th);
@@ -146,11 +135,10 @@
             }
             toggle.textContent = expanded ? '−' : '+';
             toggle.setAttribute('aria-expanded', String(expanded));
-            toggle.setAttribute('aria-label', (expanded ? 'Retrair' : 'Expandir') + ' categorias e tarifários CVC de ' + hotels[index].hotel);
-            summaryRows.forEach(row => { row.hidden = !expanded; });
-            showTariffs(expanded && !hasSummary);
+            toggle.setAttribute('aria-label', (expanded ? 'Retrair' : 'Expandir') + ' tarifas CVC de ' + hotels[index].hotel);
+            detailRowsCvc.forEach(row => { row.hidden = !expanded; });
           };
-          setExpanded(hasSummary);
+          setExpanded(false);
           toggle.addEventListener('click', () => setExpanded(toggle.getAttribute('aria-expanded') === 'false'));
           arrows.forEach(arrow => arrow.addEventListener('click', () => toggle.click()));
           th.prepend(toggle, ' ');
@@ -187,7 +175,7 @@
           th.prepend(toggle, ' ');
         }
       }
-      for (const name of (hasSummary ? [null, ...rateNames] : rateNames)) {
+      for (const name of [null, ...rateNames]) {
         const summary = name === null;
         const tariffDays = summary ? commonByDay : ratesByDay.map(rates => rates.find(rate => rate.name === name));
         const categories = summary ? summaryCategories : roomNames.filter(room => tariffDays.some(rate => Object.hasOwn(rate?.rooms || {}, room)));
@@ -213,7 +201,6 @@
           label.className = 'occupancy-row-label';
           label.scope = 'row';
           label.textContent = category;
-          if (summary && category === summaryCategories[0]) label.prepend(tariffToggle, ' ');
           row.append(label);
           for (const [i, rate] of tariffDays.entries()) {
             const value = rate?.rooms?.[category];
@@ -222,7 +209,7 @@
             td.title = [name ?? 'Todas as tarifas CVC', category, days[i].date, value == null ? (summary ? 'Sem quantidade comum confirmada' : 'Sem valor na consulta') : value + ' aptos carregados'].join(' · ');
             highlightExcess(td, value, days[i].roomTypes?.find(type => type.code === code)?.available);
           }
-          (summary ? summaryRows : detailRowsCvc).push(row);
+          if (!summary) detailRowsCvc.push(row);
         }
       }
       for (const [source, label] of [['omnibees', 'Omnibees'], ['juniper', 'Azul / Juniper'], ['cvc', 'CVC']]) {
