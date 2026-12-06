@@ -40,7 +40,11 @@
       const names = new Map([["STD", "Standard"], ["LX", "Luxo"], ["MAS", "Suíte"]]);
       const detailRows = (label, metric, format = type => displayNumber(type?.[metric])) => categories.map((code) =>
         `<tr class="occupancy-detail" data-metric="${metric}"><th scope="row" class="occupancy-row-label" title="${safe(names.get(code) || code)}">${label} · ${safe(code)}</th>${
-          cells((day) => format(day.roomTypes?.find((type) => type.code === code)))
+          days.map(day => {
+            const type = day.roomTypes?.find(room => room.code === code);
+            const over = metric === 'available' && type?.available < 0;
+            return `<td${over ? ' class="occupancy-over"' : ''}>${safe(format(type))}</td>`;
+          }).join('')
         }</tr>`
       ).join("");
       const roomRate = type => Number.isFinite(type?.occupied) && type.apartments > 0
