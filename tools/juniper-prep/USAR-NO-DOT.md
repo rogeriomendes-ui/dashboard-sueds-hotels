@@ -1,5 +1,11 @@
 # Uso pelo Dot
 
+## Preview privado com ETag forte
+
+Use https://sueds-juniper-hml-20261129-9zjemanax-sueds1.vercel.app para os testes fictícios. O deployment `dpl_2DWYH7ZygCmVEKLRLYAcQT4k9HfN` lê o snapshot sem compressão e verifica o ETag forte antes da escrita condicional.
+
+O ensaio de nove XLS e manifesto substituiu o recibo 2 pelo 3. O formulário confirmou o reenvio idêntico com recibo 3 e SHA-256 `5564792646b59ac380d2da0768a06c287a4349f5a42e4c88611ea249b895a2f4`. O card Nuvem mostrou quatro hotéis, 01/01 a 05/12/2026, nove linhas e cinco reservas, com horário de captura de 06/12/2026 às 03:10 de Brasília.
+
 ## Diagnóstico da conferência de 06/12/2026
 
 Preview privado de diagnóstico: https://sueds-juniper-hml-20261129-59l1akni0-sueds1.vercel.app . A autenticação continua sendo a da equipe Vercel. O armazenamento de teste usa um prefixo próprio.

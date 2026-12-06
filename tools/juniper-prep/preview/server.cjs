@@ -19,9 +19,15 @@ const headKey = base+'head.json';
 const {commitSnapshot}=require('./commit-snapshot.cjs');
 const jsonType = {contentType:'application/json',addRandomSuffix:false};
 async function read(key) {
-  const obj=await get(key,{...access,useCache:false});
+  // If-Match needs the strong ETag of the exact snapshot read for composition.
+  const headers=key===headKey?{'accept-encoding':'identity'}:undefined;
+  const obj=await get(key,{...access,useCache:false,headers});
   if (!obj) return null;
   if (obj.statusCode!==200) throw Error('STORAGE_READ_FAILED');
+  if(key===headKey && (!obj.blob.etag || obj.blob.etag.startsWith('W/'))){
+    await obj.stream.cancel();
+    throw Error('SNAPSHOT_STRONG_ETAG_REQUIRED');
+  }
   return {value:await new Response(obj.stream).json(),etag:obj.blob.etag};
 }
 const store = {
@@ -83,9 +89,9 @@ http.createServer(async(req,res)=>{
     // Never log request bodies, XLS values or credentials.
     const known = new Set(['INVALID_REPORT_BATCH','INVALID_JUNIPER_HOTEL_BATCH','JUNIPER_INVALID_ROW',
       'JUNIPER_COVERAGE','JUNIPER_STALE_OR_NARROW','JUNIPER_REPLAY_CONFLICT','KPI_SNAPSHOT_MISMATCH',
-      'SNAPSHOT_CLOCK_CONFLICT','STORAGE_READBACK_FAILED','BATCH_MISMATCH','DEDICATED_BATCH_REQUIRED',
+      'SNAPSHOT_CLOCK_CONFLICT','SNAPSHOT_STRONG_ETAG_REQUIRED','STORAGE_READBACK_FAILED','BATCH_MISMATCH','DEDICATED_BATCH_REQUIRED',
       'JUNIPER_READBACK_MISMATCH','JUNIPER_INCOMPLETE','BlobPreconditionFailedError']);
-    let code=known.has(error.message)?error.message:known.has(error.name)?error.name:'UNCLASSIFIED';
+    let code=known.has(error.message)?error.message:error.constructor?.name==='BlobPreconditionFailedError'?'BlobPreconditionFailedError':known.has(error.name)?error.name:'UNCLASSIFIED';
     if(error.message==='INVALID_JUNIPER_HOTEL_BATCH' &&
        ['MANIFEST_ENTRIES','MANIFEST_PERIOD','HOTEL_STATE_PERIOD','QUERY_PERIOD','CAPTURE_INSTANT','CAPTURE_DAY','FILE_NAME','FILE_HASH','EMPTY_EVIDENCE','RAW_ROWS','ELIGIBLE_ROWS','ROW_SCOPE','PAIR_MISSING','WINDOW_CONTINUITY','PAIR_END'].includes(error.rule))code=error.rule;
     if(stage==='XLS_NORMALIZATION'){
