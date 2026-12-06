@@ -45,16 +45,30 @@
       ).join("");
       const roomRate = type => Number.isFinite(type?.occupied) && type.apartments > 0
         ? integer.format(type.occupied / type.apartments * 100) + '%' : '—';
-      return `<article class="occupancy-hotel"><h2>${safe(item.hotel)} · ${integer.format(item.apartments)} apartamentos</h2><div class="occupancy-scroll"><table class="occupancy-table"><thead><tr><th class="occupancy-row-label">Mês</th>${days.map((day) => `<th class="occupancy-month">${safe(month.format(date(day.date)).replace(".", "").slice(0, 3))}</th>`).join("")}</tr><tr><th class="occupancy-row-label">Dia</th>${days.map((day) => `<th class="occupancy-day"><b>${safe(day.date.slice(8))}</b><small>${safe(weekday.format(date(day.date)).replace(".", ""))}</small></th>`).join("")}</tr></thead><tbody>${detailRows("UHs", "apartments")}${detailRows("Ocup.", "occupied")}${detailRows("Disp.", "available")}<tr data-metric="summary"><th class="occupancy-row-label">UHs</th>${cells((day) => displayNumber(day.apartments))}</tr><tr data-metric="summary"><th class="occupancy-row-label">Manutenção</th>${cells((day) => displayNumber(day.maintenance))}</tr><tr data-metric="summary"><th class="occupancy-row-label">Ocupados</th>${cells((day) => displayNumber(day.occupied))}</tr><tr><th class="occupancy-row-label">Disponíveis</th>${cells((day) => displayNumber(day.available), (day) => day.available == null ? "" : day.available < 0 ? "occupancy-over" : day.available <= 3 ? "occupancy-low" : "")}</tr>${detailRows('Ocup. %', 'roomRate', roomRate)}<tr><th class="occupancy-row-label">Ocupação</th>${cells((day) => day.rate == null ? "—" : `${integer.format(day.rate)}%`, "occupancy-rate")}</tr></tbody></table></div></article>`;
+      const groupRow = (metric, label, values) =>
+        `<tr data-group="${metric}"><th scope="row" class="occupancy-row-label">${label}</th>${values}</tr>`;
+      const groups = [
+        groupRow('apartments', 'UHs', cells(day => displayNumber(day.apartments))),
+        detailRows('UHs', 'apartments'),
+        groupRow('occupied', 'Ocupados', cells(day => displayNumber(day.occupied))),
+        detailRows('Ocup.', 'occupied'),
+        `<tr class="occupancy-detail" data-metric="occupied"><th scope="row" class="occupancy-row-label">Manutenção</th>${cells(day => displayNumber(day.maintenance))}</tr>`,
+        groupRow('available', 'Disp.', cells(day => displayNumber(day.available), day =>
+          day.available == null ? '' : day.available < 0 ? 'occupancy-over' : day.available <= 3 ? 'occupancy-low' : '')),
+        detailRows('Disp.', 'available'),
+        groupRow('roomRate', 'Ocupação', cells(day => day.rate == null ? '—' : `${integer.format(day.rate)}%`, 'occupancy-rate')),
+        detailRows('Ocup. %', 'roomRate', roomRate)
+      ].join('');
+      return `<article class="occupancy-hotel"><h2>${safe(item.hotel)} · ${integer.format(item.apartments)} apartamentos</h2><div class="occupancy-scroll"><table class="occupancy-table"><thead><tr><th class="occupancy-row-label">Mês</th>${days.map((day) => `<th class="occupancy-month">${safe(month.format(date(day.date)).replace(".", "").slice(0, 3))}</th>`).join("")}</tr><tr><th class="occupancy-row-label">Dia</th>${days.map((day) => `<th class="occupancy-day"><b>${safe(day.date.slice(8))}</b><small>${safe(weekday.format(date(day.date)).replace(".", ""))}</small></th>`).join("")}</tr></thead><tbody>${groups}</tbody></table></div></article>`;
     }).join("");
     map.querySelectorAll('.occupancy-hotel').forEach((article, index) => {
       const days = hotels[index].days;
-      for (const [metric, label] of [['apartments', 'UHs'], ['occupied', 'Ocupados'], ['available', 'Disp.'], ['summary', 'Resumo de UHs'], ['roomRate', 'Ocupação por tipo']]) {
+      for (const header of article.querySelectorAll('tr[data-group]')) {
+        const metric = header.dataset.group;
         const rows = article.querySelectorAll(`tr[data-metric="${metric}"]`);
         if (!rows.length) continue;
-        const header = document.createElement('tr');
-        const cell = document.createElement('th');
-        cell.className = 'occupancy-row-label';
+        const cell = header.cells[0];
+        const label = cell.textContent;
         const toggle = document.createElement('button');
         toggle.type = 'button';
         const setExpanded = expanded => {
@@ -65,17 +79,7 @@
         };
         setExpanded(metric === 'available');
         toggle.addEventListener('click', () => setExpanded(toggle.getAttribute('aria-expanded') === 'false'));
-        cell.append(toggle, ' ' + label);
-        header.append(cell);
-        for (const day of days) {
-          const total = header.insertCell();
-          if (metric === 'roomRate') {
-            total.textContent = day.rate == null ? '—' : `${integer.format(day.rate)}%`;
-          } else {
-            total.textContent = displayNumber(day[metric === 'summary' ? 'apartments' : metric]);
-          }
-        }
-        rows[0].before(header);
+        cell.prepend(toggle, ' ');
       }
       const excluded = name => /^(?:concorrencia|reacomodacao)\b/i.test(String(name).trim().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
       const rateNames = [...new Set(days.flatMap(day => (day.channels?.cvc?.rates || []).map(rate => rate.name)))].filter(name => !excluded(name));
