@@ -29,6 +29,8 @@ Data de corte: Data Venda >= 01/09/2026. Agosto e meses anteriores mantêm local
 
 ## Captura DeskHotel / dash.chatbooking.com.br
 
+Para Expedia e WebBeds (também grafada Web Beds), ignore a cobrança quando a origem visível for Link Pagamento e o campo Cliente identificar a operadora. Uma menção a essas operadoras apenas na descrição mantém a venda no fluxo normal.
+
 Antes de normalizar cada reserva, use `isDeskhotelOtaCollection` com a origem visível, cliente e tipo de apartamento. Ignore links de pagamento de Booking e Decolar referentes a cobranças de reservas já contabilizadas e prossiga com as outras reservas do lote. Essas cobranças ficam fora das duas abas de vendas, dos rankings e dos relatórios. A regra prevalece mesmo quando a origem do link identifica a vendedora que executou o pagamento.
 
 Telefone e Email do hóspede devem ser capturados junto com o código e a origem visível. Gravar como texto em V (Telefone) e W (Email) nas duas abas de vendas. `normalizeDeskhotel` preserva esses campos. Após inserir vendas novas ou reconciliar reservas existentes, executar `node tools/fill_deskhotel_contacts.cjs <captura.json>` para simular e `--apply` para completar somente células vazias. O JSON contém `records` com `codigo`, `hotel`, `origin`, `telefone`, `email` e `evidence` observados no DeskHotel. A rotina consulta as duas abas, valida os requests `contact-fill`, relê antes de gravar e confere depois. Nunca substituir contato já preenchido ou fórmula, nem completar por nome de hóspede. Contato ausente/inválido permanece vazio e gera pendência; chave ausente ou duplicada também gera pendência. Não incluir arquivos de captura com dados pessoais nos commits.
