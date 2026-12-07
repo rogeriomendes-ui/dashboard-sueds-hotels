@@ -27,12 +27,12 @@ function fixture(enabled=true){
     sendBatch:async(db,code,values)=>{calls.push({code,values});return {queued:1,unchanged:2,observed:0,pending:0};}};
   return {args,calls,files};
 }
-test('uma execução por horário mesmo com callbacks concorrentes e posteriores',async()=>{
+test('uma execução por captura mesmo com callbacks concorrentes e posteriores',async()=>{
   const {args,calls,files}=fixture();
   await Promise.all([run(args),run(args)]);
   await run(args);
   assert.equal(calls.length,2);
-  const state=JSON.parse(files.get(prefix+'runs/'+today+'T1030.json'));
+  const state=JSON.parse(files.get(prefix+'runs/'+capturedAt.replace(/[:.Z]/g,'')+'.json'));
   assert.equal(state.hotels.PLAZA.queued,1);
   assert.equal(state.hotels.CASAS.status,'sem_integracao');
   assert.equal(state.status,'com_pendencias');
@@ -91,7 +91,7 @@ test('e-mail só após o último lote gravado e sem repetir lotes na retentativa
   const f=fixture();let attempts=0;
   f.args.notify=async(db,state)=>{
     assert.equal(f.calls.length,2);
-    assert.ok(JSON.parse(f.files.get(prefix+'runs/'+today+'T1030.json')).finishedAt);
+    assert.ok(JSON.parse(f.files.get(prefix+'runs/'+capturedAt.replace(/[:.Z]/g,'')+'.json')).finishedAt);
     assert.equal(state.day,today);
     if(++attempts===1)throw Error('email indisponível');
   };
@@ -105,16 +105,17 @@ test('e-mail só após o último lote gravado e sem repetir lotes na retentativa
   assert.ok(checked); // Mesmo sem POST, o resumo verifica se WEB ou NET mudou.
 });
 
-test('os três horários são independentes e callbacks manuais não disparam o CR',async()=>{
+test('capturas agendadas, manuais e sem horário enviam uma vez por mapa',async()=>{
   const f=fixture(),notified=new Set();
   f.args.notify=async(_,state)=>notified.add(state.runKey);
   for(const hour of [10,16,21]){
     const args={...f.args,slot:scheduled(hour),capturedAt:today+'T'+hour+':47:00.000Z'};
     await Promise.all([run(args),run(args)]);
   }
-  await run({...f.args,slot:'manual-kpi-123'});
-  await run({...f.args,slot:undefined});
-  assert.equal(f.calls.length,6);
+  const manual={...f.args,capturedAt:today+'T22:11:00.000Z'};
+  await Promise.all([run({...manual,slot:'manual-kpi-123'}),run({...manual,slot:undefined})]);
+  await run({...manual,capturedAt:today+'T22:11:01.000Z',slot:undefined});
+  assert.equal(f.calls.length,10);
   assert.equal(notified.size,3);
 });
 test('resumo por horário filtra repetições e inclui alteração exclusiva de oferta',async()=>{
