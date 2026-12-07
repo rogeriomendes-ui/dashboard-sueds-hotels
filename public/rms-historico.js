@@ -7,17 +7,19 @@ window.openRmsHistory=async function(hotel){
   const dialog=el('rateHistory'),list=el('historyList'),date=el('historyDate'),status=el('historyStatus');
   const controller=new AbortController();
   dialog.addEventListener('close',()=>controller.abort(),{once:true});
-  const zone={timeZone:'America/Bahia'};
+  const zone={timeZone:'America/Sao_Paulo'};
   const money=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
-  function renderRows(body,rows){
+  function renderRows(body,rows,stamp){
     const table=document.createElement('table'),head=table.createTHead().insertRow();
-    for(const label of ['Noite','Grupo','Quarto','Anterior','Nova tarifa','Motivo']){
+    for(const label of ['Noite','Grupo','Quarto','Tx. Ocupação','Tarifa anterior','Última Flutuação','Tarifa após flutuação','Oferta aplicada','Tarifa após oferta','Status canal','Data e hora de Brasília']){
       const th=document.createElement('th');th.textContent=label;head.append(th);
     }
     const tbody=table.createTBody();
     for(const row of rows){
       const tr=tbody.insertRow();
-      for(const value of [row.date.split('-').reverse().join('/'),row.group,row.room,money.format(row.old),money.format(row.value),row.reason||'Motivo não registrado'])
+      for(const value of [row.date.split('-').reverse().join('/'),row.group,row.room,Number.isFinite(row.occupancy)?row.occupancy.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'%':'—',
+        money.format(row.old),row.panelLevel??'—',money.format(row.value),row.offer??'—',
+        Number.isFinite(row.afterOffer)?money.format(row.afterOffer):'—',row.channelStatus,stamp])
         tr.insertCell().textContent=value;
     }
     body.className='scroll';
@@ -29,7 +31,7 @@ window.openRmsHistory=async function(hotel){
     if(!res.ok)throw Error('Não foi possível consultar o histórico. Feche e tente novamente.');
     return res.json();
   }
-  el('historyHotel').textContent=hotel.name+' · Tarifas calculadas para dois adultos';
+  el('historyHotel').textContent=hotel.name+' · Tarifas calculadas para dois adultos. O status do canal é consultado ao abrir os detalhes.';
   list.replaceChildren();
   const stay=el('historyStay');
   stay.value='';
@@ -44,12 +46,13 @@ window.openRmsHistory=async function(hotel){
   status.textContent='Carregando publicações…';
   dialog.showModal();
   try{
-    const {publications}=await read();
+    const {publications,stamps={}}=await read();
     for(const name of publications){
-      const stamp=rmsPublicationDate(name);
+      const stamp=stamps[name]?new Date(stamps[name]):rmsPublicationDate(name);
       const entry=document.createElement('details'),title=document.createElement('summary'),body=document.createElement('div');
       entry.dataset.date=stamp.toLocaleDateString('en-CA',zone);
-      title.textContent=stamp.toLocaleString('pt-BR',zone)+' · Ver detalhes';
+      entry.dataset.stamp=stamp.toLocaleString('pt-BR',zone);
+      title.textContent=entry.dataset.stamp+' · Ver detalhes';
       entry.append(title,body);
       list.append(entry);
       let loaded=false;
@@ -63,7 +66,7 @@ window.openRmsHistory=async function(hotel){
             body.textContent=comparable?'Nenhuma mudança de tarifa nas noites comparáveis.':'Hotel sem dados nas duas publicações.';
             return;
           }
-          renderRows(body,rows);
+          renderRows(body,rows,entry.dataset.stamp);
         }catch(error){if(!controller.signal.aborted){body.textContent=error.message;loaded=false;}}
       };
     }
@@ -87,7 +90,7 @@ window.openRmsHistory=async function(hotel){
               if(!source || (date.value && date.value!==source.dataset.date))continue;
               const heading=document.createElement('h4'),body=document.createElement('div');
               heading.textContent=source.firstChild.textContent.split(' · ')[0];
-              renderRows(body,event.rows);
+              renderRows(body,event.rows,source.dataset.stamp);
               filtered.append(heading,body);
               count+=event.rows.length;
             }
