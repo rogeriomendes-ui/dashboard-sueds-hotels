@@ -97,7 +97,7 @@ const sale = (hotel, total, extra = {}) => normalizeRecord({
   assert.equal(monthlySheet.getCell('F6').value, 3);
   assert.equal(monthlySheet.getCell('G6').value, 1425);
   assert.equal(monthlySheet.getCell('H6').value, 1425);
-  assert.deepEqual(accumulatedWorkbook.getWorksheet('Afiliados mês').getRow(6).values.slice(1), ['TOTAL', 3, 1425]);
+  assert.deepEqual(accumulatedWorkbook.getWorksheet('Afiliados mês').getRow(6).values.slice(1), ['TOTAL', 3, 1425, 3, 0]);
   const sheet = accumulatedWorkbook.getWorksheet('Ingressos acumulado');
   assert.match(sheet.getCell('A2').value, /Acumulado até 09\/11\/2026/);
   const affiliateRow = sheet.getRows(5, 3).find(row => row.getCell(2).value === affiliate.reservationCode);
@@ -110,12 +110,13 @@ const sale = (hotel, total, extra = {}) => normalizeRecord({
   assert.equal(normalizeRecord({Canal:'AFILIADO',Afiliado:'Nome explícito'}).affiliate, 'Nome explícito');
   assert.equal(affiliateRow.getCell(6).value, 3);
   assert.equal(sheet.getCell('F8').value, 8);
+  assert.deepEqual(sheet.getRow(8).values.slice(20), [7, 1]);
   assert.equal(sheet.getCell('G8').value, 2925);
   assert.equal(sheet.getCell('H8').value, 2925);
   const summary = accumulatedWorkbook.getWorksheet('Resumo por afiliado');
   assert.match(summary.getCell('A2').value, /Acumulado até 09\/11\/2026/);
-  assert.deepEqual(summary.getRow(5).values.slice(1), ['Renato', 3, 1425]);
-  assert.deepEqual(summary.getRow(6).values.slice(1), ['TOTAL', 3, 1425]);
+  assert.deepEqual(summary.getRow(5).values.slice(1), ['Renato', 3, 1425, 3, 0]);
+  assert.deepEqual(summary.getRow(6).values.slice(1), ['TOTAL', 3, 1425, 3, 0]);
   const affiliateSale = (code, name, total, extra = {}) => sale('Pista Reveillon', total, {
     'Data Venda':'2026-11-09','Codigo Reserva':code,Canal:'AFILIADO',Vendedor:'',Adult:'2',Crian:'0',
     Observacoes:name ? `Afiliado: ${name}` : '',...extra
@@ -132,10 +133,10 @@ const sale = (hotel, total, extra = {}) => normalizeRecord({
   const summaryWorkbook = new ExcelJS.Workbook();
   await summaryWorkbook.xlsx.load(await buildTicketWorkbook(summaryMetrics));
   const grouped = summaryWorkbook.getWorksheet('Resumo por afiliado');
-  assert.deepEqual(grouped.getRow(5).values.slice(1), ['Renato', 5, 1625]);
-  assert.deepEqual(grouped.getRow(6).values.slice(1), ['Luísa', 4, 600]);
-  assert.deepEqual(grouped.getRow(7).values.slice(1), ['Não informado', 1, 50]);
-  assert.deepEqual(grouped.getRow(8).values.slice(1), ['TOTAL', 10, 2275]);
-  assert.equal(grouped.autoFilter, 'A4:C7');
+  assert.deepEqual(grouped.getRow(5).values.slice(1), ['Renato', 5, 1625, 5, 0]);
+  assert.deepEqual(grouped.getRow(6).values.slice(1), ['Luísa', 4, 600, 3, 1]);
+  assert.deepEqual(grouped.getRow(7).values.slice(1), ['Não informado', 1, 50, 1, 0]);
+  assert.deepEqual(grouped.getRow(8).values.slice(1), ['TOTAL', 10, 2275, 9, 1]);
+  assert.equal(grouped.autoFilter, 'A4:E7');
   console.log('PASS: ingressos separados da hospedagem, K + L, equipe, filtros e Excel exclusivo.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

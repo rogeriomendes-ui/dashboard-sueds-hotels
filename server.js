@@ -3378,6 +3378,8 @@ function buildMetrics(records, goals, period = {}) {
       canal: require("./lib/sales-routing").isAffiliate(record.rawChannel || record.channel) ? "AFILIADO" : channelLabelForRecord(record),
       afiliado: record.affiliate || (require("./lib/sales-routing").isAffiliate(record.rawChannel || record.channel) ? "Não informado" : ""),
       hotel: eventTicketProduct(record),
+      adultos: parseNumber(record.adults),
+      criancas: parseNumber(record.children),
       quantidade: ticketQuantity(record)
     })),
     detailedSales
@@ -4913,44 +4915,47 @@ async function buildTicketWorkbook(metrics) {
       { key: "aReceber", width: 18 }, { key: "canal", width: 24 }, { key: "formaPagamento", width: 24 },
       { key: "parcelas", width: 12 }, { key: "status", width: 16 }, { key: "observacoes", width: 45 },
       { key: "telefone", width: 20 }, { key: "email", width: 32 }, { key: "mesa", width: 14 },
-      { key: "dificuldadeMobilidade", width: 28 }, { key: "afiliado", width: 26 }
+      { key: "dificuldadeMobilidade", width: 28 }, { key: "afiliado", width: 26 },
+      { key: "adultos", width: 12 }, { key: "criancas", width: 12 }
     ];
     const periodLabel = report.label;
-    addSalesReportTitle(sheet, "Ingressos vendidos", `Período: ${periodLabel} • Vendas confirmadas • Valores separados da hospedagem`, "S");
-    sheet.getRow(4).values = ["Data Venda", "Código Reserva", "Ingresso / evento", "Vendedor", "Cliente", "Quantidade", "Valor Total", "Recebido", "A Receber", "Canal", "Forma Pagto", "Parcelas", "Status", "Observações", "Telefone", "Email", "MESA", "DIFICULDADE MOBILIDADE?", "Afiliado"];
+    addSalesReportTitle(sheet, "Ingressos vendidos", `Período: ${periodLabel} • Vendas confirmadas • Valores separados da hospedagem`, "U");
+    sheet.getRow(4).values = ["Data Venda", "Código Reserva", "Ingresso / evento", "Vendedor", "Cliente", "Quantidade", "Valor Total", "Recebido", "A Receber", "Canal", "Forma Pagto", "Parcelas", "Status", "Observações", "Telefone", "Email", "MESA", "DIFICULDADE MOBILIDADE?", "Afiliado", "Adultos", "Crianças"];
     styleExcelHeader(sheet.getRow(4));
     const sales = report.sales;
     sales.forEach((sale) => {
       const row = sheet.addRow({ ...sale, dataVenda: excelDateFromKey(sale.dataVenda) });
       row.height = 24;
     });
-    sheet.autoFilter = `A4:S${Math.max(4, 4 + sales.length)}`;
+    sheet.autoFilter = `A4:U${Math.max(4, 4 + sales.length)}`;
     sheet.getColumn(1).numFmt = "dd/mm/yyyy";
     sheet.getColumn(6).numFmt = "#,##0";
     [7, 8, 9].forEach((column) => { sheet.getColumn(column).numFmt = '"R$" #,##0.00'; });
-    sheet.addRow({ hotel: "TOTAL", quantidade: sum(sales, (sale) => sale.quantidade), valorTotal: sum(sales, (sale) => sale.valorTotal), recebido: sum(sales, (sale) => sale.recebido), aReceber: sum(sales, (sale) => sale.aReceber) }).font = { bold: true };
+    sheet.addRow({ hotel: "TOTAL", adultos: sum(sales, sale => sale.adultos), criancas: sum(sales, sale => sale.criancas), quantidade: sum(sales, (sale) => sale.quantidade), valorTotal: sum(sales, (sale) => sale.valorTotal), recebido: sum(sales, (sale) => sale.recebido), aReceber: sum(sales, (sale) => sale.aReceber) }).font = { bold: true };
     const affiliateSales = sales.filter((sale) => require("./lib/sales-routing").isAffiliate(sale.canal));
     const affiliates = new Map();
     affiliateSales.forEach((sale) => {
       const name = String(sale.afiliado || "").trim() || "Não informado";
       const key = comparableKey(name);
-      if (!affiliates.has(key)) affiliates.set(key, { afiliado: name, quantidade: 0, valorTotal: 0 });
+      if (!affiliates.has(key)) affiliates.set(key, { afiliado: name, quantidade: 0, valorTotal: 0, adultos: 0, criancas: 0 });
       const affiliate = affiliates.get(key);
+      affiliate.adultos += sale.adultos;
+      affiliate.criancas += sale.criancas;
       affiliate.quantidade += sale.quantidade;
       affiliate.valorTotal += sale.valorTotal;
     });
     const summary = workbook.addWorksheet(report.summaryName, { views: [{ state: "frozen", ySplit: 4 }] });
-    summary.columns = [{ key: "afiliado", width: 32 }, { key: "quantidade", width: 24 }, { key: "valorTotal", width: 24 }];
-    addSalesReportTitle(summary, "Resumo por afiliado", `Período: ${periodLabel} • Ingressos confirmados do canal AFILIADO`, "C");
-    summary.getRow(4).values = ["Afiliado", "Quantidade de ingressos", "Valor total vendido"];
+    summary.columns = [{ key: "afiliado", width: 32 }, { key: "quantidade", width: 24 }, { key: "valorTotal", width: 24 }, { key: "adultos", width: 12 }, { key: "criancas", width: 12 }];
+    addSalesReportTitle(summary, "Resumo por afiliado", `Período: ${periodLabel} • Ingressos confirmados do canal AFILIADO`, "E");
+    summary.getRow(4).values = ["Afiliado", "Quantidade de ingressos", "Valor total vendido", "Adultos", "Crianças"];
     styleExcelHeader(summary.getRow(4));
     [...affiliates.values()]
       .sort((a, b) => b.valorTotal - a.valorTotal || a.afiliado.localeCompare(b.afiliado, "pt-BR"))
       .forEach((affiliate) => { summary.addRow(affiliate).height = 24; });
-    summary.autoFilter = `A4:C${Math.max(4, 4 + affiliates.size)}`;
+    summary.autoFilter = `A4:E${Math.max(4, 4 + affiliates.size)}`;
     summary.getColumn(2).numFmt = "#,##0";
     summary.getColumn(3).numFmt = '"R$" #,##0.00';
-    summary.addRow({ afiliado: "TOTAL", quantidade: sum(affiliateSales, (sale) => sale.quantidade), valorTotal: sum(affiliateSales, (sale) => sale.valorTotal) }).font = { bold: true };
+    summary.addRow({ afiliado: "TOTAL", adultos: sum(affiliateSales, sale => sale.adultos), criancas: sum(affiliateSales, sale => sale.criancas), quantidade: sum(affiliateSales, (sale) => sale.quantidade), valorTotal: sum(affiliateSales, (sale) => sale.valorTotal) }).font = { bold: true };
   }
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
