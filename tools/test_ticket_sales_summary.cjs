@@ -23,6 +23,8 @@ assert.deepEqual(summary.rows.map(row => [row.id, row.quantity, row.sales]), [
   ['natal', 3, 100], ['pista', 3, 200], ['vip', 3, 300], ['mesa', 6, 900]
 ]);
 assert.equal(summary.quantity, 15);
+assert.deepEqual([summary.adults, summary.children], [10, 5]);
+assert.deepEqual(summary.rows.map(row => [row.adults, row.children]), [[2, 1], [2, 1], [2, 1], [4, 2]]);
 assert.equal(summary.sales, 1500);
 assert.equal(buildTicketSalesSummary({ period: metrics.period, detailedTickets: [] }).sales, 0);
 console.log('PASS: resumo acumulado por categoria, histórico, data de corte e status.');

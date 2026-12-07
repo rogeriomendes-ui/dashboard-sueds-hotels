@@ -793,9 +793,9 @@ async function loadHomeTickets() {
     byId("homeTicketsPeriod").textContent = `Vendas confirmadas • Acumulado até ${data.through.split("-").reverse().join("/")}`;
     container.innerHTML = `<div class="home-tickets-grid">${data.rows.map(row => `
       <article class="home-ticket-category"><h3>${escapeHtml(row.label)}</h3>
-        <strong>${number.format(row.quantity)} ingressos</strong><span>${money.format(row.sales)}</span>
+        <strong>${number.format(row.quantity)} ingressos</strong><span>Adultos: ${number.format(row.adults)} · Crianças: ${number.format(row.children)}</span><span>${money.format(row.sales)}</span>
       </article>`).join("")}</div>
-      <p class="home-tickets-total">Total acumulado: <strong>${number.format(data.quantity)} ingressos · ${money.format(data.sales)}</strong></p>`;
+      <p class="home-tickets-total">Total acumulado: <strong>${number.format(data.quantity)} ingressos · Adultos: ${number.format(data.adults)} · Crianças: ${number.format(data.children)} · ${money.format(data.sales)}</strong></p>`;
   } catch {
     container.innerHTML = '<p class="panel-error">Não foi possível carregar o acumulado de ingressos. Tente atualizar a página.</p>';
   }
