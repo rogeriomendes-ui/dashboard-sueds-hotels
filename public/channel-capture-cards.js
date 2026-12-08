@@ -54,60 +54,64 @@
     }
     if (source === 'juniper') {
       const manifest = JSON.parse(await files.find(f=>f.name==='manifest.json').text());
-      if (!guard || manifest.format !== 'juniper-hotel-v1' || !Array.isArray(manifest.entries) ||
-          !manifest.entries.length || manifest.entries.length > 300 || files.length < 2 || files.length > 300 ||
-          !manifest.expectedCounts) throw Error('Prepare o lote Juniper com o cliente atualizado antes de enviar.');
-      // Keep the manifest contract aligned with juniper-hotel-batch.cjs and dot-channel-reports.cjs.
-      const hotels = {'SUEDS CABRALIA':'cabralia','SUEDS PLAZA':'plaza','SUEDS PREMIUM':'premium','SUEDS SEGUNDO SOL':'segundo-sol'};
-      const states = {OK:'ok',Cancelada:'cancelada'};
-      const validDay = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-        Number.isFinite(Date.parse(value+'T12:00:00Z')) && new Date(value+'T12:00:00Z').toISOString().slice(0,10) === value;
-      const range = manifest.period;
-      const captured = Date.parse(manifest.capturedAt);
-      if (!validDay(range?.from) || !validDay(range?.to) || range.from > range.to ||
-          typeof manifest.capturedAt !== 'string' || !/T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(manifest.capturedAt) ||
-          !Number.isFinite(captured) || captured > Date.now()+60000) throw Error('Período ou data de captura Juniper inválidos.');
-      guard.verifyCoverage(manifest);
-      const names = new Set(['manifest.json']);
-      if (new Set(files.map(f=>f.name)).size !== files.length) throw Error('Há nomes de arquivos repetidos no lote Juniper.');
-      const use = name => {
-        const item = plan.find(f=>f.name===name);
-        if (!item || names.has(name)) throw Error('Os arquivos não correspondem ao manifesto Juniper.');
-        names.add(name);
-        return item;
-      };
-      for (const entry of manifest.entries) {
-        const hotel = String(entry?.hotel ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toUpperCase();
-        const state = entry?.lineFilter, period = entry?.period, query = entry?.queryPeriod;
-        const stamp = Date.parse(entry?.capturedAt);
-        if (!Object.hasOwn(hotels,hotel) || !Object.hasOwn(states,state) ||
-            !validDay(period?.from) || !validDay(period?.to) || period.from > period.to ||
-            period.from < range.from || period.to > range.to || !validDay(query?.from) || !validDay(query?.to) ||
-            query.from > period.from || query.to < period.to || !Number.isFinite(stamp) || stamp > Date.now()+60000 || stamp > captured+999 ||
-            new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date(stamp)) <= period.to ||
-            !Number.isSafeInteger(entry.inputRows) || entry.inputRows < 0 || entry.inputRows >= 9000 ||
-            !Number.isSafeInteger(entry.sourceRows) || entry.sourceRows < 0 || entry.sourceRows > entry.inputRows)
-          throw Error('Hotel, status, período ou contagem inválidos no manifesto Juniper.');
-        const suffix = hotels[hotel]+'-'+states[state]+'-'+period.from+'-'+period.to;
-        if (entry.file) {
-          if (entry.file !== 'juniper-'+suffix+'.xls' || use(entry.file).sha256 !== entry.sha256)
-            throw Error('Os arquivos não correspondem ao manifesto Juniper.');
-        } else {
-          const image = 'empty-'+suffix+'.png', filters = 'filters-'+suffix+'.json';
-          if (entry.emptyEvidence !== image || entry.sourceRows !== 0 || entry.inputRows !== 0)
-            throw Error('Evidência de consulta vazia Juniper inválida.');
-          use(image); use(filters);
-          const evidence = JSON.parse(await files.find(f=>f.name===filters).text());
-          if (!/\bSin reservas\b/i.test(evidence.footer) || evidence.hotel !== entry.hotel || evidence.lineFilter !== state ||
-              evidence.period?.from !== query.from || evidence.period?.to !== query.to)
-            throw Error('Evidência de consulta vazia Juniper inválida.');
+      if (guard?.consolidatedFormat && manifest.format === guard.consolidatedFormat) {
+        guard.verifyConsolidatedManifest(manifest, plan);
+      } else {
+        if (!guard || manifest.format !== 'juniper-hotel-v1' || !Array.isArray(manifest.entries) ||
+            !manifest.entries.length || manifest.entries.length > 300 || files.length < 2 || files.length > 300 ||
+            !manifest.expectedCounts) throw Error('Prepare o lote Juniper com o cliente atualizado antes de enviar.');
+        // Keep the manifest contract aligned with juniper-hotel-batch.cjs and dot-channel-reports.cjs.
+        const hotels = {'SUEDS CABRALIA':'cabralia','SUEDS PLAZA':'plaza','SUEDS PREMIUM':'premium','SUEDS SEGUNDO SOL':'segundo-sol'};
+        const states = {OK:'ok',Cancelada:'cancelada'};
+        const validDay = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+          Number.isFinite(Date.parse(value+'T12:00:00Z')) && new Date(value+'T12:00:00Z').toISOString().slice(0,10) === value;
+        const range = manifest.period;
+        const captured = Date.parse(manifest.capturedAt);
+        if (!validDay(range?.from) || !validDay(range?.to) || range.from > range.to ||
+            typeof manifest.capturedAt !== 'string' || !/T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(manifest.capturedAt) ||
+            !Number.isFinite(captured) || captured > Date.now()+60000) throw Error('Período ou data de captura Juniper inválidos.');
+        guard.verifyCoverage(manifest);
+        const names = new Set(['manifest.json']);
+        if (new Set(files.map(f=>f.name)).size !== files.length) throw Error('Há nomes de arquivos repetidos no lote Juniper.');
+        const use = name => {
+          const item = plan.find(f=>f.name===name);
+          if (!item || names.has(name)) throw Error('Os arquivos não correspondem ao manifesto Juniper.');
+          names.add(name);
+          return item;
+        };
+        for (const entry of manifest.entries) {
+          const hotel = String(entry?.hotel ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toUpperCase();
+          const state = entry?.lineFilter, period = entry?.period, query = entry?.queryPeriod;
+          const stamp = Date.parse(entry?.capturedAt);
+          if (!Object.hasOwn(hotels,hotel) || !Object.hasOwn(states,state) ||
+              !validDay(period?.from) || !validDay(period?.to) || period.from > period.to ||
+              period.from < range.from || period.to > range.to || !validDay(query?.from) || !validDay(query?.to) ||
+              query.from > period.from || query.to < period.to || !Number.isFinite(stamp) || stamp > Date.now()+60000 || stamp > captured+999 ||
+              new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date(stamp)) <= period.to ||
+              !Number.isSafeInteger(entry.inputRows) || entry.inputRows < 0 || entry.inputRows >= 9000 ||
+              !Number.isSafeInteger(entry.sourceRows) || entry.sourceRows < 0 || entry.sourceRows > entry.inputRows)
+            throw Error('Hotel, status, período ou contagem inválidos no manifesto Juniper.');
+          const suffix = hotels[hotel]+'-'+states[state]+'-'+period.from+'-'+period.to;
+          if (entry.file) {
+            if (entry.file !== 'juniper-'+suffix+'.xls' || use(entry.file).sha256 !== entry.sha256)
+              throw Error('Os arquivos não correspondem ao manifesto Juniper.');
+          } else {
+            const image = 'empty-'+suffix+'.png', filters = 'filters-'+suffix+'.json';
+            if (entry.emptyEvidence !== image || entry.sourceRows !== 0 || entry.inputRows !== 0)
+              throw Error('Evidência de consulta vazia Juniper inválida.');
+            use(image); use(filters);
+            const evidence = JSON.parse(await files.find(f=>f.name===filters).text());
+            if (!/\bSin reservas\b/i.test(evidence.footer) || evidence.hotel !== entry.hotel || evidence.lineFilter !== state ||
+                evidence.period?.from !== query.from || evidence.period?.to !== query.to)
+              throw Error('Evidência de consulta vazia Juniper inválida.');
+          }
         }
+        if (names.size !== files.length) throw Error('Há arquivos fora do manifesto Juniper.');
+        const counts = manifest.expectedCounts;
+        if (!Number.isSafeInteger(counts.sourceRows) || counts.sourceRows !== manifest.entries.reduce((sum,e)=>sum+e.sourceRows,0) ||
+            !Number.isSafeInteger(counts.reservations) || counts.reservations < 0 || counts.reservations > counts.sourceRows)
+          throw Error('Contagens esperadas Juniper inválidas.');
       }
-      if (names.size !== files.length) throw Error('Há arquivos fora do manifesto Juniper.');
-      const counts = manifest.expectedCounts;
-      if (!Number.isSafeInteger(counts.sourceRows) || counts.sourceRows !== manifest.entries.reduce((sum,e)=>sum+e.sourceRows,0) ||
-          !Number.isSafeInteger(counts.reservations) || counts.reservations < 0 || counts.reservations > counts.sourceRows)
-        throw Error('Contagens esperadas Juniper inválidas.');
       expected = {source:'juniper',kind:'reservas',hotels:4,capturedAt:manifest.capturedAt,
         from:manifest.period?.from,to:manifest.period?.to,
         sourceRows:manifest.expectedCounts.sourceRows,reservations:manifest.expectedCounts.reservations};

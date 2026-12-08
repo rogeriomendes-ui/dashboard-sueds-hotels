@@ -1,10 +1,6 @@
-# Build from the production capture image. SERVICE-RELEASE.md lists the source-only context.
-FROM vcr.vercel.com/sueds1/sueds-capturas-piloto/capture@sha256:e766821338ce0822e3fad0d3b0351471ca3c168b09634e61a48b6c3f197d594a
+# Build context: the two files in src/ described in CONSOLIDADO.md.
+FROM vcr.vercel.com/sueds1/sueds-capturas-piloto/capture@sha256:29ffcaa917b0a3cb8caea7c1ccb759781c0f126082e5f1101b647d4d31fcec02
 WORKDIR /app/omnibees-import
-USER root
-RUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*
-RUN python3 channels/tools/normalize_juniper_local.py --help >/dev/null
-COPY src/dot-channel-reports.cjs src/juniper-hotel-batch.cjs src/juniper-publication-guard.cjs ./src/
-RUN node --check src/dot-channel-reports.cjs && node -e "require('./src/omnibees-integration.cjs'); require('./src/juniper-archive.cjs'); const c = require('./channels/src/juniper.cjs'); if (typeof c.validateChunk !== 'function') throw Error('JUNIPER_COLLECTOR_INCOMPATIBLE')"
+COPY src/dot-channel-reports.cjs src/juniper-publication-guard.cjs ./src/
+RUN node --check src/dot-channel-reports.cjs && node -e "require('./src/omnibees-integration.cjs');require('./src/juniper-archive.cjs');if(!require('./src/juniper-publication-guard.cjs').verifyConsolidatedManifest)process.exit(1)" && python3 channels/tools/normalize_juniper_local.py --help >/dev/null
 WORKDIR /app
-USER node
