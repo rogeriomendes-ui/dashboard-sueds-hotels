@@ -31,8 +31,16 @@
     </fieldset>
     <div class="filter-actions"><button class="button primary" type="submit">Gerar prévia</button></div>
   </form>
-  <p><a href="/ocupacao-omnibees-1.10.15.zip" download>Baixar extensão Ocupação Omnibees 1.10.15 (.zip)</a></p>
-  <p><a href="/ocupacao-omnibees-1.10.28.zip" download>Baixar extensão de teste CVC 1.10.28 (.zip)</a></p>
+  <p><a href="/ocupacao-omnibees-1.12.0.zip" download>Baixar extensão Ocupação Omnibees (teste CVC) 1.12.0 (.zip)</a></p>
+  <details>
+    <summary>Como instalar a extensão no Chrome</summary>
+    <ol>
+      <li>Baixe o ZIP e extraia a pasta <strong>ocupacao-omnibees-1.12.0</strong>.</li>
+      <li>Abra <code>chrome://extensions</code> e ative o <strong>Modo do desenvolvedor</strong>.</li>
+      <li>Clique em <strong>Carregar sem compactação</strong> e selecione a pasta extraída que contém o arquivo <code>manifest.json</code>.</li>
+    </ol>
+    <p>Se a extensão já estiver instalada, substitua os arquivos na mesma pasta usada anteriormente e clique em <strong>Recarregar</strong> na extensão. Depois, atualize esta página.</p>
+  </details>
   <p id="estado" role="status"></p>
   <div id="resultado"></div>
   <button id="codex" class="button primary" type="button" hidden>Confirmar e iniciar atualização na Omnibees</button>
@@ -60,3 +68,4 @@
 <script type="module" src="/atualizacoes-inventario.mjs?v=181"></script>
 <script type="module" src="/inventario-agenda.mjs"></script></body>
 </html>
+
