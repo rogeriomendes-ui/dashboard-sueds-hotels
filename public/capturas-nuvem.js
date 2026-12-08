@@ -43,8 +43,9 @@
         else line(result.occupancy ? 'Mapa de ocupação atualizado.' : 'Mapa de ocupação requer conferência.');
       }
     }
-    card.querySelector('button').disabled = (value.source === 'kpi' && updatingMap) || pending.has(value.source) || value.result?.waitingForMap === true || ['executando', 'indisponivel'].includes(value.status);
-    if (value.source === 'kpi') mapButton.disabled = card.querySelector('button').disabled;
+    const busy = (value.source === 'kpi' && updatingMap) || pending.has(value.source) || ['executando', 'indisponivel'].includes(value.status);
+    card.querySelector('[data-capture]').disabled = busy || value.result?.waitingForMap === true;
+    if (value.source === 'kpi') mapButton.disabled = busy;
   }
   async function reload() {
     if (loading) return loading;
@@ -67,7 +68,7 @@
   const mapButton = document.getElementById('updateOccupancy');
   let updatingMap = false;
   async function updateMap() {
-    if (updatingMap) return;
+    if (updatingMap || mapButton.disabled) return;
     updatingMap = true;
     render(states.get('kpi'));
     const feedback = document.getElementById('occupancyFeedback');
@@ -79,7 +80,13 @@
       if (!response.ok || result.status !== 'atualizado') throw Error(result.error || 'Atualização do mapa não confirmada.');
       feedback.textContent = 'Mapa de ocupação atualizado.';
     } catch (error) { feedback.textContent = error.message; }
-    finally { updatingMap = false; await reload(); render(states.get('kpi')); }
+    finally {
+      generation++;
+      if (loading) await loading;
+      await reload();
+      updatingMap = false;
+      render(states.get('kpi'));
+    }
   }
   mapButton.addEventListener('click', updateMap);
   async function start(source) {

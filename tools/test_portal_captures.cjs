@@ -21,6 +21,14 @@ test('KPI aguarda somente o mapa e impede repetir a captura de vendas', async ()
   assert.equal((await get()).status, 'aguardando-mapa');
   assert.equal((await invoke(options, { method: 'POST', body: { source: 'kpi' } })).status, 409);
   value.finished = new Date(Date.now() - 61 * 60 * 1000).toISOString();
+  value.mapUpdatedAt = new Date(Date.parse(value.finished) - 1000).toISOString();
+  assert.equal((await get()).status, 'concluido-com-pendencias');
+  value.mapUpdatedAt = new Date().toISOString();
+  const updated = await get();
+  assert.equal(updated.status, 'concluido');
+  assert.equal(updated.result.occupancy, true);
+  assert.equal(updated.result.waitingForMap, false);
+  value.result.pending = 1;
   assert.equal((await get()).status, 'concluido-com-pendencias');
   value.finished = new Date().toISOString();
   value.result.pending = 1;

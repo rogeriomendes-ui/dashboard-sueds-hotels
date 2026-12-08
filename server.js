@@ -10677,7 +10677,30 @@ if (require.main === module) {
   });
 }
 
+let occupancyTimeCache;
+async function completeOccupancyTime() {
+  const month = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }).slice(0, 7);
+  if (occupancyTimeCache?.month === month && Date.now() < occupancyTimeCache.until) return occupancyTimeCache.value;
+  const start = month + '-01', end = (Number(month.slice(0, 4)) + 1) + '-12-31';
+  const value = getSheetValues(KPI_OCCUPANCY_RANGE.replace(/:G$/i, ':F')).then(rows => {
+    const map = buildKpiOccupancyMap(rows, { start, end });
+    // Every hotel and day must have been refreshed before a pending sales run can be cleared.
+    let oldest = Infinity;
+    for (const hotel of map.occupancy) {
+      for (const day of hotel.days) {
+        const captured = Date.parse(day.capturedAt);
+        if (!Number.isFinite(captured)) return null;
+        oldest = Math.min(oldest, captured);
+      }
+    }
+    return Number.isFinite(oldest) ? new Date(oldest).toISOString() : null;
+  });
+  occupancyTimeCache = { month, until: Date.now() + 60000, value };
+  return value;
+}
+
 module.exports = {
+  completeOccupancyTime,
   async inventoryOccupancy(start, end, hotel) {
     const rows = await getSheetValues(KPI_OCCUPANCY_RANGE);
     return buildKpiOccupancyMap(rows, { start, end, hotel });

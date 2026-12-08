@@ -20,24 +20,33 @@ async function cloudRequest(source, start = false) {
   if (!response.headers.get('content-type')?.includes('application/json')) throw Object.assign(new Error('CAPTURE_CONNECTION_FAILED'), { status: 503 });
   const value = await response.json();
   if (!response.ok) throw Object.assign(new Error(response.status === 409 && value.error === 'SOURCE_LOCKED' ? 'SOURCE_LOCKED' : 'CAPTURE_CONNECTION_FAILED'), { status: response.status === 409 ? 409 : 503 });
+  if (!start && source === 'kpi') {
+    try {
+      const recorded = await require('../../server').completeOccupancyTime();
+      if (recorded && !(Date.parse(value.mapUpdatedAt) >= Date.parse(recorded))) value.mapUpdatedAt = recorded;
+    } catch { /* The confirmed cloud timestamp remains available during a Sheets outage. */ }
+  }
   return value;
 }
 function safeStatus(source, value) {
   const count = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
   const result = value.result || {};
   const targets = Object.fromEntries(Object.entries(result.targets || {}).filter(([name, data]) => typeof data === 'object' && (name === 'VENDA GERAL 26' || /^base kpi \d{4}$/.test(name))).map(([name, data]) => [name, { inserted: count(data.inserted), canceled: count(data.canceled) }]));
-  const waitingForMap = source === 'kpi' && value.status === 'concluido-com-pendencias' &&
+  const mapPendingAtFinish = source === 'kpi' && value.status === 'concluido-com-pendencias' &&
     result.mode === 'gravado' && result.occupancy?.status === 'aguardando';
+  const mapUpdatedLater = mapPendingAtFinish && Date.parse(value.mapUpdatedAt) > Date.parse(value.finished);
+  const waitingForMap = mapPendingAtFinish && !mapUpdatedLater;
   // After an hour, an outstanding map warrants attention even if a worker never reported its failure.
   const recentlyQueued = Date.now() - Date.parse(value.finished) < 60 * 60 * 1000;
-  const status = ['executando', 'concluido', 'concluido-com-pendencias', 'falhou'].includes(value.status) ? value.status : 'indisponivel';
+  let status = ['executando', 'concluido', 'concluido-com-pendencias', 'falhou'].includes(value.status) ? value.status : 'indisponivel';
+  if (mapUpdatedLater && !result.pending) status = 'concluido';
   return { source, status: waitingForMap && recentlyQueued && !result.pending ? 'aguardando-mapa' : status,
     requestId: typeof value.requestId === 'string' ? value.requestId.slice(0, 100) : null,
     ...(source === 'kpi' && value.mapUpdatedAt !== undefined ? { mapUpdatedAt: value.mapUpdatedAt } : {}),
     started: value.started || null, finished: value.finished || null,
     code: typeof value.code === 'string' && /^[A-Z_0-9]{1,70}$/.test(value.code) ? value.code : null,
     result: { found: count(result.found), inserted: count(result.inserted), updatedStatus: count(result.updatedStatus), updatedData: count(result.updatedData), pending: count(result.pending),
-      targets, attendants: result.attendants?.mode === 'gravado', occupancy: result.occupancy?.status === 'atualizado', waitingForMap } };
+      targets, attendants: result.attendants?.mode === 'gravado', occupancy: result.occupancy?.status === 'atualizado' || mapUpdatedLater, waitingForMap } };
 }
 async function readBody(req) {
   let body = req.body;
