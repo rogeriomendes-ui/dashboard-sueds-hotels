@@ -90,6 +90,7 @@
       const detailRowsCvc = [];
       const ratesByDay = days.map(day => (day.channels?.cvc?.rates || []).filter(rate => !excluded(rate.name)));
       const roomNames = [...new Set(ratesByDay.flatMap(rates => rates.flatMap(rate => Object.keys(rate.rooms || {}))))];
+      const singleRoom = /\btrancoso\b/i.test(hotels[index].hotel) && roomNames.length === 1 ? roomNames[0] : null;
       const commonByDay = ratesByDay.map(rates => {
         const rooms = Object.create(null);
         if (!rateNames.every(name => rates.some(rate => rate.name === name))) return { rooms };
@@ -104,11 +105,13 @@
       const summaryCategories = ['Luxo', 'Standard', 'Suíte Master'];
       for (const [source, label] of [['omnibees', 'Omnibees'], ['juniper', 'Azul / Juniper'], ['cvc', 'Inventário · CVC']]) {
         const tr = document.createElement('tr'); tr.className = source === 'omnibees' ? 'channel-row channel-first' : 'channel-row';
-        const th = document.createElement('th'); th.className = 'occupancy-row-label'; th.textContent = label; tr.append(th);
-        for (const day of hotels[index].days || []) {
+        const th = document.createElement('th'); th.className = 'occupancy-row-label'; th.textContent = source === 'cvc' && singleRoom ? label + ' · ' + singleRoom : label; tr.append(th);
+        for (const [dayIndex, day] of days.entries()) {
           const td = document.createElement('td'), reading = day.channels?.[source];
           if (source === 'cvc') {
-            if (reading?.rates?.some(rate => !excluded(rate.name))) {
+            if (singleRoom) {
+              td.textContent = displayNumber(commonByDay[dayIndex].rooms[singleRoom]);
+            } else if (reading?.rates?.some(rate => !excluded(rate.name))) {
               const arrow = document.createElement('button');
               arrow.type = 'button';
               arrow.className = 'cvc-arrow';
@@ -179,7 +182,7 @@
           th.prepend(toggle, ' ');
         }
       }
-      for (const name of [null, ...rateNames]) {
+      for (const name of (singleRoom ? rateNames : [null, ...rateNames])) {
         const summary = name === null;
         const tariffDays = summary ? commonByDay : ratesByDay.map(rates => rates.find(rate => rate.name === name));
         const categories = summary ? summaryCategories : roomNames.filter(room => tariffDays.some(rate => Object.hasOwn(rate?.rooms || {}, room)));
