@@ -90,6 +90,9 @@ async function handle({source,id,action,file,part,data,files}, store, publish, l
     if (source === 'juniper' && entries?.format === 'juniper-hotel-v1') {
       return await completeJuniperHotels(entries, manifest.files, loadCollector(source), dir, prefix, id, publish, diagnostic);
     }
+    if (source === 'juniper' && entries?.format === 'juniper-consolidated-v1') {
+      return await completeJuniperConsolidated(entries, manifest.files, loadCollector(source), dir, prefix, id, publish, diagnostic);
+    }
     if (diagnostic && source === 'juniper') throw Error('DEDICATED_BATCH_REQUIRED');
     check(Array.isArray(entries) && entries.length && entries.length<=300);
     const collector = loadCollector(source);
@@ -178,5 +181,45 @@ async function completeJuniperHotels(plan, files, collector, dir, prefix, archiv
   diagnostic?.('SNAPSHOT_COMPOSE');
   return publish({source:'juniper',format:'juniper-hotel-v1',verified:true,requestId:prefix,capturedAt:new Date(capturedAt).toISOString(),
     from:period.from,to:period.to,records,archiveSha256});
+}
+async function completeJuniperConsolidated(plan, files, collector, dir, prefix, archiveSha256, publish, diagnostic) {
+  const {verifyConsolidatedManifest} = require('./juniper-publication-guard.cjs');
+  const {period, capturedAt, entries, expectedCounts} = plan;
+  verifyConsolidatedManifest(plan, files);
+  const hotels = ['SUEDS CABRALIA','SUEDS PLAZA','SUEDS PREMIUM','SUEDS SEGUNDO SOL'];
+  const captures = entries.map((entry,index)=>{
+    diagnostic?.('XLS_NORMALIZATION',index);
+    const parsed = collector.readXls(path.join(dir,entry.file),period,entry.inputRows,entry.lineFilter,entry.queryPeriod);
+    diagnostic?.('ENTRY_VALIDATION',index);
+    check(parsed.sha256 === entry.sha256 && parsed.inputRows === entry.inputRows &&
+      parsed.sourceRows === entry.sourceRows && parsed.records.length === entry.sourceRows);
+    const seen = new Set();
+    for (const r of parsed.records) {
+      check(hotels.includes(r.hotel) && r.lineState?.toUpperCase() === entry.lineFilter.toUpperCase() &&
+        day(r.sold) && r.sold >= period.from && r.sold <= period.to &&
+        typeof r.code === 'string' && /^[A-Za-z0-9-]+$/.test(r.code));
+      seen.add(r.hotel);
+    }
+    // This mode has no independent evidence of an empty hotel/state. In that
+    // situation preserve the current card and use the existing by-hotel mode.
+    check(seen.size === hotels.length);
+    return {...parsed,period,lineFilter:entry.lineFilter,capturedAt};
+  });
+  const normalized = captures.flatMap(c=>c.records);
+  const unique = new Set(normalized.map(r=>JSON.stringify([r.hotel,r.code]))).size;
+  diagnostic?.('MANIFEST_TOTALS');
+  check(normalized.length === expectedCounts.sourceRows && unique === expectedCounts.reservations);
+  const asOf = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date(capturedAt));
+  diagnostic?.('CONSOLIDATED_SQLITE');
+  const result = collector.publish(captures,dir,asOf,path.join(dir,'base.sqlite'));
+  check(result.verified === true && result.from === period.from && result.to === period.to &&
+    result.found === normalized.length && result.reservations === unique);
+  const records = normalized.map(r=>({hotel:r.hotel,code:r.code,status:r.state,lineStatus:r.lineState,
+    saleDate:r.sold,checkin:r.checkin,checkout:r.checkout,guest:r.guest}));
+  diagnostic?.('SNAPSHOT_COMPOSE');
+  // Use the same verified snapshot contract, receipt and concurrency guard as
+  // the existing dedicated Juniper receiver. Only the input format is new.
+  return publish({source:'juniper',format:'juniper-hotel-v1',verified:true,requestId:prefix,
+    capturedAt:new Date(capturedAt).toISOString(),from:period.from,to:period.to,records,archiveSha256});
 }
 module.exports={handle};

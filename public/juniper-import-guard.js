@@ -45,6 +45,39 @@ function verifyAfterWrite(expected, receipt, card) {
     sourceRows: card.sourceRows, reservations: card.reservations };
 }
 
+// Consolidated exports keep one original workbook per line state. Each workbook
+// covers the complete requested period; the receiver verifies all hotel/state rows.
+const consolidatedFormat = 'juniper-consolidated-v1';
+const consolidatedName = (state, period) =>
+  'juniper-' + state + '-' + period.from + '-' + period.to + '.xls';
+function verifyConsolidatedManifest(manifest, files, now = Date.now()) {
+  const {period, entries, capturedAt, expectedCounts} = manifest || {};
+  if (manifest?.format !== consolidatedFormat || !validPeriod(period) ||
+      !isInstant(capturedAt) || Date.parse(capturedAt) > now + 60000 ||
+      new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date(capturedAt)) <= period.to ||
+      !Array.isArray(entries) || entries.length !== 2 || !Array.isArray(files) || files.length !== 3 ||
+      new Set(files.map(file=>file.name)).size !== 3 || !files.some(file=>file.name==='manifest.json'))
+    fail('JUNIPER_MANIFEST_MISMATCH');
+  const remaining = new Set(['OK','Cancelada']);
+  let rows = 0;
+  for (const entry of entries) {
+    const {lineFilter, queryPeriod, inputRows, sourceRows, file, sha256} = entry || {};
+    if (!remaining.delete(lineFilter) || entry.hotel != null ||
+        entry.period?.from !== period.from || entry.period?.to !== period.to ||
+        !validPeriod(queryPeriod) || queryPeriod.from > period.from || queryPeriod.to < period.to ||
+        !isInstant(entry.capturedAt) || Date.parse(entry.capturedAt) !== Date.parse(capturedAt) ||
+        !validCount(inputRows) || inputRows >= 9000 || !validCount(sourceRows) || sourceRows < 4 || sourceRows > inputRows ||
+        file !== consolidatedName(lineFilter,period) || !/^[a-f0-9]{64}$/.test(sha256 || '') ||
+        !files.some(f=>f.name===file && f.sha256===sha256))
+      fail('JUNIPER_MANIFEST_MISMATCH');
+    rows += sourceRows;
+  }
+  if (remaining.size !== 0 || expectedCounts?.sourceRows !== rows ||
+      !validCount(expectedCounts.reservations) || expectedCounts.reservations < 4 ||
+      expectedCounts.reservations > rows)
+    fail('JUNIPER_MANIFEST_MISMATCH');
+}
+
 function verifyCoverage(manifest) {
   const hotels = ['SUEDS CABRALIA','SUEDS PLAZA','SUEDS PREMIUM','SUEDS SEGUNDO SOL'];
   const states = ['OK','Cancelada'];
@@ -72,7 +105,7 @@ function verifyCoverage(manifest) {
     if (next !== Date.parse(range.to) + 86400000) fail('JUNIPER_INCOMPLETE_COVERAGE');
   }
 }
-const api = { verifyBeforeWrite, verifyAfterWrite, verifyCoverage };
+const api = { verifyBeforeWrite, verifyAfterWrite, verifyCoverage, verifyConsolidatedManifest, consolidatedFormat };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else window.suedsJuniperImportGuard = api;
 
