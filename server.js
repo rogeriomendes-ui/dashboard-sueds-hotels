@@ -3698,6 +3698,7 @@ function kpiObjectsFromColumnRanges(columnRanges = []) {
       OUT: stay[1] ?? "",
       "Diária": stay[2] ?? "",
       Apto: room[0] ?? "",
+      Localizador: room[1] ?? "",
       Status: room[2] ?? "",
       RN: room[3] ?? "",
       "D.Res": saleDate[0] ?? "",
@@ -3832,6 +3833,8 @@ function normalizeKpiReportObjects(objects = [], targetYear, options = {}) {
       checkout,
       channel: normalizeKpiChannel(item.Origem),
       siteSale: isKpiSiteOrigin(item.Origem),
+      directOrigin: comparableKey(item.Origem) === "reserva direta",
+      deskhotelCode: /^CR\d+$/i.test(String(item.Localizador || "").trim()) ? String(item.Localizador).trim() : "",
       status: String(item.Status || "").trim(),
       apartment: String(item.Apto || "").trim(),
       current: item.__kpiCurrent === true,
@@ -3865,6 +3868,8 @@ function normalizeKpiReportObjects(objects = [], targetYear, options = {}) {
       channel: representative.channel,
       rawChannel: representative.channel,
       kpiSiteSale: representative.siteSale,
+      kpiDirectOrigin: representative.directOrigin,
+      deskhotelCode: representative.deskhotelCode,
       seller: "",
       checkin: checkin.display,
       checkout: checkout.display,
@@ -9883,7 +9888,8 @@ async function loadDeskhotelSiteRecords(operationalDataset) {
       rowsToObjects(sellerRows).map(normalizeRecord), rowsToObjects(channelRows).map(normalizeRecord)
     );
   }
-  return (dataset.records || []).filter((record) => !isEventTicket(record));
+  const historicalChannels = (dataset.otherChannelRecords || []).filter(r => r.monthKey < require("./lib/sales-routing").CUTOVER);
+  return [...(dataset.records || []), ...historicalChannels].filter((record) => !isEventTicket(record));
 }
 
 async function loadBiKpiReportsDataset(operationalDataset) {
@@ -9944,7 +9950,7 @@ async function loadBiKpiReportsDataset(operationalDataset) {
       maintenanceBlocks: normalizeKpiMaintenanceObjects(currentKpiObjects, 2026),
       kpiLatestSaleDate: kpiLatestSaleDate(currentKpiObjects),
       otherChannelRecords: [],
-      historicalRecords,
+      historicalRecords: require("./lib/sales-routing").mergeDeskhotelSiteSales(historicalRecords, deskhotelRecords.filter(r => r.monthKey.startsWith("2025-"))),
       historicalMaintenanceBlocks: normalizeKpiMaintenanceObjects(historicalKpiObjects, 2025),
       goals: rowsToObjects(goalRows, { keepAnyValue: true }).map(normalizeGoal),
       kpiCapturedAt: capturedAt,

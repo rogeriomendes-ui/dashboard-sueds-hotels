@@ -47,3 +47,24 @@ assert.equal(__test.buildBiReportsPayload(dataset, { ...query, channels: ["Booki
 
 assert.deepEqual(mergeDeskhotelSiteSales(combined, routed.records), combined);
 console.log("Site DeskHotel + KPI Full: OK");
+const ranges = [
+  [[], ["SUEDS PLAZA", "", "Reserva Direta", "52058"]],
+  [[], ["06/03", "13/03", 504]], [[], ["203", "CR29070370050", "Confirmada", 7]],
+  [[], [46364]], [[], [3528]]
+];
+const [direct] = __test.normalizeKpiReportObjects(__test.kpiObjectsFromColumnRanges(ranges), 2026);
+assert.equal(direct.dateKey, "2026-12-08");
+const known = mergeDeskhotelSiteSales([direct], []);
+assert.equal(known.length, 1);
+assert.equal(known[0].kpiSiteSale, true);
+assert.equal(known[0].total, 3528);
+const old = { ...direct, monthKey: "2026-07", dateKey: "2026-07-01", deskhotelCode: "CR12345" };
+const evidence = { ...sale("CR12345", 999), monthKey: old.monthKey, dateKey: old.dateKey };
+assert.deepEqual(mergeDeskhotelSiteSales([old], [evidence, evidence]).map(r => [r.kpiSiteSale, r.total]), [[true, 3528]]);
+const counted = { ...old, kpiSiteSale: true, reservationCode: "20000" };
+assert.equal(mergeDeskhotelSiteSales([old, counted], [evidence]).filter(r => r.kpiSiteSale).length, 1);
+assert.equal(mergeDeskhotelSiteSales([direct], [sale("CR29070370050", 3528)]).length, 1);
+for (const change of [{hotel:"SUEDS PREMIUM"}, {source:"OMNIBEES"}, {rawChannel:"Robo"}])
+  assert.equal(mergeDeskhotelSiteSales([old], [{ ...evidence, ...change }])[0].kpiSiteSale, false);
+assert.equal(mergeDeskhotelSiteSales([{ ...old, status:"Cancelada" }], [evidence])[0].kpiSiteSale, false);
+console.log("Site CR: dezembro, historico e deduplicacao OK");
