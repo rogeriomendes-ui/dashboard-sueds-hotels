@@ -147,7 +147,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
     }
     return [...dates.values()].sort((a,b)=>a.date.localeCompare(b.date));
   }
-  function night(data, hotel, day, group, previousTariffs) {
+  function night(data, hotel, day, group, previousTariffs, publishedTariffs=previousTariffs) {
     const [channel, meal]=group.split(' ');
     const plan=['Café','MAP','PC'].indexOf(meal);
     const regime=['CAFÉ DA MANHÃ','MEIA PENSÃO','PENSÃO COMPLETA'][plan];
@@ -159,6 +159,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
     const hold=!trancoso&&(period?.bloqueado||occupancy>=100);
     const currentWeb=plan===0?rates?.web:null;
     const tariff=tariffKey((channel==='NET'?'Tarifa Net':'Tarifário '+channel)+' - '+regime);
+    const webGroup='WEB '+meal;
     const webTariff=tariffKey('Tarifário WEB - '+regime);
     const weekday=(new Date(day.date+'T12:00:00Z').getUTCDay()+6)%7;
     const covers=(periods,date)=>periods==null||periods.some(([start,end])=>start<=date&&date<=end);
@@ -174,6 +175,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
         (o.desconto===webOffer.desconto&&o.derivar_da_web===true)))webOffer=o;
     }
     const offer=webOffer?.derivar_da_web===true?webOffer:channelOffer;
+    const heldRooms=new Set();
     let vigenteWeb,levelLabel,band,reason;
     if(trancoso) {
       const code=trancosoRules.levelFor(day.date);
@@ -194,6 +196,11 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
         const recorded = currentWeb?.[room] > 0 ? currentWeb[room] : target.reference[room];
         vigenteWeb[room] = keep && (period?.bloqueado || recorded > 0)
           ? recorded : target.simulated[room];
+        if(rate>=100){
+          heldRooms.add(room);
+          const priorWeb=publishedTariffs?.[webGroup]?.current?.[room];
+          if(priorWeb>0)vigenteWeb[room]=priorWeb;
+        }
         levelLabel[room] = keep ? 'Manter' : levelDescription(target.level);
         band[room] = keep ? 'Manter' : target.level ? '+'+target.level.pct+'% sobre a base' : '—';
         reason[room] = keep ? (period?.bloqueado ? 'Flutuação bloqueada.' : 'Categoria esgotada ou em overbooking.' +
@@ -230,7 +237,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
     const previous = previousTariffs?.['WEB '+meal];
     const bidirectional=data.policies?.find(p=>p.hotel_id===hotel.id)?.flutuar_para_baixo===true;
     if (!trancoso && previous) {
-      const held = roomKeys.filter(room => (!bidirectional || (typeof band==='string'?band:band?.[room])==='Manter') &&
+      const held = roomKeys.filter(room => !heldRooms.has(room) && (!bidirectional || (typeof band==='string'?band:band?.[room])==='Manter') &&
         previous.current?.[room] > 0 &&
         vigenteWeb?.[room] > 0 && previous.current[room] > vigenteWeb[room]);
       if (held.length) {
@@ -262,11 +269,19 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
       proposed:channelPrices(vigenteWeb,discount),offer:offer?(Array.from(offer.nome.matchAll(/(\d+(?:[.,]\d+)?)\s*%/g)).some(m=>Number(m[1].replace(',','.'))===offer.desconto)?offer.nome:offer.nome+' · '+offer.desconto+'%'):'Sem oferta elegível',
       levelLabel,band,
       reason,at:rates?.at};
+    for(const room of heldRooms){
+      const prior=publishedTariffs?.[group],price=prior?.current?.[room];
+      if(!(price>0))continue;
+      const derived=result.current[room];
+      result.current[room]=price;
+      if(prior.discount===discount && prior.proposed?.[room]>0)result.proposed[room]=prior.proposed[room];
+      else if(derived!==price)result.proposed[room]=Math.round(Math.round(price*100)*(100-discount)/100)/100;
+    }
     if(channel==='WEB'){
       result.adults={};
       for(const room of roomKeys.filter(r=>result.current[r]>0)){
         const retained=reason?.[room]==='Mantida a última tarifa antes da oferta.';
-        result.adults[room]=(retained && previous?.adults?.[room])||webAdults(data,hotel,day.date,group,room,result);
+        result.adults[room]=(heldRooms.has(room) && publishedTariffs?.[group]?.adults?.[room])||(retained && previous?.adults?.[room])||webAdults(data,hotel,day.date,group,room,result);
       }
     }
     return result;

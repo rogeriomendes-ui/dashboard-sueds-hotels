@@ -425,3 +425,26 @@ test('envio geral compara o histórico por noite e envia somente os itens necess
   assert.equal(check({cents:10000,adults:{2:10000,3:15000}},10000,{2:10000,3:15000}),false);
   assert.equal(check({cents:10000},10000,{2:10000,3:15000}),false);
 });
+test('Plaza 31/12 mantém a última publicação por quarto e regime aos 100%',()=>{
+  const date='2026-12-31',data=fixture(),reading={...kpiDay(100),date};
+  reading.roomTypes[1]={code:'LX',apartments:100,occupied:65,available:35};
+  data.periods[0]={...data.periods[0],inicio:date,fim:date};
+  const base=data.catalog.bases[0];
+  data.catalog.periods={[date]:0};data.catalog.calendar={[date]:{code:'L30'}};
+  base.grids=[1765,2125,2485].map(v=>({standard:[v,v],luxo:[1000,1000],suite:[1000,1000]}));
+  data.rates={[date]:{web:{standard:2294.5}}};
+  const groups=['WEB Café','WEB MAP','WEB PC'];
+  data.offers=[{tipo:'Desconto',nome:'PROMO SUEDS 10%',desconto:10,tarifarios:['TARIFÁRIO WEB - CAFÉ DA MANHÃ','TARIFÁRIO WEB - MEIA PENSÃO','TARIFÁRIO WEB - PENSÃO COMPLETA']}];
+  const prior={};
+  groups.forEach((group,i)=>{
+    const old=[2118,2550,2982][i],final=[1906.2,2295,2683.8][i];
+    prior[group]={current:{standard:old,luxo:900},discount:10,proposed:{standard:final}};
+    const held=simple.night(data,hotel,reading,group,prior);
+    assert.equal(held.current.standard,old);assert.equal(held.proposed.standard,final);
+    assert.equal(held.levelLabel.standard,'Manter');
+    assert.notEqual(held.current.luxo,900);
+    assert.equal(simple.night(data,hotel,reading,group).current.standard,[2294.5,2762.5,3230.5][i]);
+  });
+  data.offers=[];
+  assert.equal(simple.night(data,hotel,reading,groups[0],prior).proposed.standard,2118);
+});
