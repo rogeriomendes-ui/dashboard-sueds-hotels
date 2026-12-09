@@ -57,18 +57,18 @@ async function upload(req, res) {
       if (current.kpi && (!payload.kpi || Date.parse(current.kpi.capturedAt) > Date.parse(payload.kpi.capturedAt))) return json(res, 409, { error:'KPI local desatualizado.' });
       for (const [i, channel] of payload.channels.entries()) {
         const previous = current.channels.find(c => c.source === channel.source);
+        if (previous?.available && (!channel.available || Date.parse(channel.capturedAt) <= Date.parse(previous.capturedAt))) {
+          payload.channels[i] = previous;
+          continue;
+        }
         const localChannel = ['cvc','juniper'].includes(channel.source);
         const newerLocal = localChannel && channel.available && channel.origin === 'notebook' &&
           Number.isSafeInteger(channel.sourceCounts?.sourceRows) && Number.isSafeInteger(channel.sourceCounts?.reservations) &&
           channel.sourceCounts.sourceRows >= channel.sourceCounts.reservations && channel.sourceCounts.reservations >= 0 &&
           channel.from <= previous?.from && channel.to >= previous?.to &&
           Date.parse(channel.capturedAt) > Date.parse(previous?.capturedAt);
-        const staleLocal = localChannel && previous?.available && (!channel.available || Date.parse(previous.capturedAt) > Date.parse(channel.capturedAt));
-        if (staleLocal || (previous?.origin === 'cloud' && ['cvc','juniper','omnibees'].includes(channel.source) && !newerLocal)) {
-          if (!current.kpi?.requestId || canonical(current.kpi) !== canonical(payload.kpi)) return json(res, 409, { error:'Aguarde a atualização do KPI.' });
+        if (previous?.origin === 'cloud' && ['cvc','juniper','omnibees'].includes(channel.source) && !newerLocal) {
           payload.channels[i] = previous;
-        } else if (previous?.available && (!channel.available || Date.parse(previous.capturedAt) > Date.parse(channel.capturedAt))) {
-          return json(res, 409, { error:'Captura local desatualizada.' });
         }
       }
       payload = { ...current, ...payload };

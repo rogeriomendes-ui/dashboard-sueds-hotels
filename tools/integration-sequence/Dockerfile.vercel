@@ -1,0 +1,6 @@
+FROM vcr.vercel.com/sueds1/sueds-capturas-piloto/capture:dpl_ELjTmC6Hikj5WAc9gRCjXp2SCTn1
+WORKDIR /app
+USER root
+COPY apply.cjs verify.cjs /tmp/conference/
+RUN node /tmp/conference/apply.cjs && node --check src/integration-status.cjs && node /tmp/conference/verify.cjs
+USER node

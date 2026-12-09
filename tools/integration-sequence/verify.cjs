@@ -1,0 +1,14 @@
+const assert = require('node:assert/strict');
+const { withKpi } = require(process.cwd() + '/src/integration-status.cjs');
+const hotel = 'SUEDS PLAZA';
+const data = {capturedAt:'2026-12-08T09:00:00Z', from:'2026-12-01', to:'2026-12-08', hotels:[hotel]};
+const snapshot = {version:1, channels:['omnibees','cvc','juniper','deskhotel'].map(source => ({source, ...data, available:true, records:[{code:'A', situation:'matched'}]}))};
+const kpi = {...data, capturedAt:'2026-12-09T09:00:00Z',requestId:'kpi-current',records:[]};
+const desk = {...data,source:'deskhotel',requestId:'desk',records:[{hotel,code:'EXT123',saleDate:data.from,confirmed:true,status:'APROVADA'}]};
+const onlyKpi = withKpi(snapshot,kpi,desk);
+assert.deepEqual(onlyKpi.channels,snapshot.channels);
+assert.equal(onlyKpi.kpi.requestId,kpi.requestId);
+const changed = withKpi(onlyKpi,kpi,{...desk,capturedAt:'2026-12-09T10:00:00Z'});
+assert.deepEqual(changed.channels.slice(0,3),snapshot.channels.slice(0,3));
+assert.equal(changed.channels[3].records[0].situation,'missing');
+assert.equal(changed.channels[3].records[0].code,'EXT123');
