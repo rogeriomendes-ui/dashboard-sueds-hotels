@@ -670,6 +670,15 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
       }
       const statusByNight=new Map();
       if(published){
+        el('cvcProgress').onchange=()=>{
+          if(!isCurrent())return;
+          try{
+            const receipt=JSON.parse(el('cvcProgress').dataset.confirmed||'null');
+            if(receipt?.hotelId!==hotel.id)return;
+            RmsCvcStatus.applyReceipt(days,hotel.id,receipt);
+            for(const date of receipt.dates)for(const refresh of statusByNight.get(date)||[])refresh();
+          }catch{/* Ignore malformed notifications; persisted confirmations reload with the RMS. */}
+        };
         el('omniProgress').onchange=()=>{
           const raw=el('omniProgress').dataset.confirmed;
           if(!raw||!isCurrent())return;
@@ -771,6 +780,11 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
               line.textContent='—';
               if(channel!=='DeskHotel'){
                 const refresh=()=>{
+                if(channel==='CVC'){
+                  const result=RmsCvcStatus.status(hotel.id,day,chosen,room);
+                  line.textContent=result.text+(result.updatedAt?' · '+localDate.format(new Date(result.updatedAt)):'');
+                  line.title=result.title;return;
+                }
                 const records=channel==='Omnibees'?day.omnibeesConfirmations:day.channelConfirmations?.[channel];
                 const priceGroups=channel==='Omnibees'?webPrices:new Map(chosen.filter(g=>g.startsWith('NET ')).map(g=>[g,simulated(day,g).proposed]));
                 const dates=[];
@@ -787,7 +801,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
                   line.textContent=(changed?'Pendente':'OK')+(dates.length?' · '+localDate.format(Math.max(...dates)):'');
                 };
                 refresh();
-                if(channel==='Omnibees'){
+                if(channel==='Omnibees'||channel==='CVC'){
                   if(!statusByNight.has(day.date))statusByNight.set(day.date,[]);
                   statusByNight.get(day.date).push(refresh);
                 }
