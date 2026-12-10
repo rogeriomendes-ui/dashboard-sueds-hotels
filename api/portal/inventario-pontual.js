@@ -61,14 +61,14 @@ module.exports = async function inventory(req, res) {
       if (!percentuaisValidos(row.payload.percentuais)) throw fail(503,"Configuração de inventário inválida.");
       return row.payload.percentuais;
     }
-    const agenda=async (body,details=false)=>{
+    const agenda=async (body,details=false,agendaCanais=false)=>{
       if (!isAdmin) throw fail(403,"Agendamentos exigem perfil de administrador.");
       const {schedule}=require("../../lib/inventario-agenda");
-      return json(res,200,await schedule({body,details,owner:user.id,table,query,one,update,source,writerSlot,inventoryOccupancy,properties,validPeriod,revisarPorNoite,loadPercentuais}));
+      return json(res,200,await schedule({body,details,agendaCanais,owner:user.id,table,query,one,update,source,writerSlot,inventoryOccupancy,properties,validPeriod,revisarPorNoite,loadPercentuais}));
     };
     if (req.method === "GET") {
       const params = new URL(req.url, "https://portal.invalid").searchParams;
-      if (params.has("agenda")) return await agenda(null,params.get("agenda")==="painel");
+      if (params.has("agenda")) return await agenda(null,params.get("agenda")==="painel",params.get("agendaCanais")==="1");
       const id = params.get("id");
       if (!id) {
         let pending = null;

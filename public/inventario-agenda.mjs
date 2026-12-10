@@ -14,6 +14,9 @@ function checkbox(group,name,value,label) {
   wrap.append(input,label);group.append(wrap);
 }
 for (const [key,property] of Object.entries(properties)) if (property) checkbox(el("agenda-hoteis"),"hotel",key,property.name);
+const canais={omnibees:"Omnibees",cvc:"CVC",juniper:"Azul/Juniper"};
+for (const [key,label] of Object.entries(canais)) checkbox(el("agenda-canais"),"canais",key,label);
+el("agenda-canais").append(text("small","Azul/Juniper grava apenas Standard e não atende Trancoso."));
 days.forEach((name,index)=>checkbox(el("agenda-dias"),"days",index,name));
 function dates() {
   const fixed=form.elements.period.value==="fixed";
@@ -29,6 +32,7 @@ function edit(item) {
   form.elements.enabled.checked=c.enabled;
   for (const input of form.querySelectorAll('[name="hotel"]')) input.checked=c.hotels.includes(input.value);
   for (const input of form.querySelectorAll('[name="days"]')) input.checked=c.days.includes(Number(input.value));
+  for (const input of form.querySelectorAll('[name="canais"]')) input.checked=(c.canais ?? ["omnibees"]).includes(input.value);
   dates();form.hidden=false;form.scrollIntoView({block:"nearest"});
 }
 el("nova-agenda").onclick=()=>edit(null);
@@ -46,6 +50,8 @@ async function change(item,action,extra={}) {
 form.onsubmit=async e=>{
   e.preventDefault();
   const data=new FormData(form),config=Object.fromEntries(data);
+  config.canais=data.getAll("canais");
+  if (!config.canais.length) {message.textContent="Marque pelo menos um canal.";form.querySelector('[name="canais"]').focus();return;}
   config.hotels=data.getAll("hotel");config.days=data.getAll("days").map(Number);config.enabled=data.has("enabled");
   if (!config.hotels.length || !config.days.length) {message.textContent="Marque os hotéis e os dias da semana.";return;}
   const submit=form.querySelector('[type="submit"]');submit.disabled=true;
@@ -60,8 +66,17 @@ function button(parent,label,fn) {
 function show(item) {
   const {config:c,run}=item,box=document.createElement("section");
   box.append(text("h3",c.hotels.map(h=>properties[h].name).join(", ")),
-    text("p",c.days.map(d=>days[d]).join(", ")+" · "+c.time+" (Brasília) · "+(c.period==="month"?"Até o fim do mês":br(c.start)+" a "+br(c.end))+" · "+(c.mode==="review"?"Com aprovação":"Automático")+" · "+(c.enabled?"Ativo":"Pausado")));
-  if(!run) button(box,"Editar",()=>edit(item));
+    text("p",(c.canais ?? ["omnibees"]).map(k=>canais[k]).join(", ")+" · "+c.days.map(d=>days[d]).join(", ")+" · "+c.time+" (Brasília) · "+(c.period==="month"?"Até o fim do mês":br(c.start)+" a "+br(c.end))+" · "+(c.mode==="review"?"Com aprovação":"Automático")+" · "+(c.enabled?"Ativo":"Pausado")));
+  if(!run) {
+    button(box,"Editar",()=>edit(item));
+    button(box,"Excluir agendamento",async()=>{
+      const hotels=c.hotels.map(h=>properties[h].name).join(", ");
+      if(!confirm("Excluir o agendamento de "+hotels+" às "+c.time+" (Brasília)? Ele sairá da lista e não terá novas execuções. O inventário já gravado será preservado.")) return;
+      await change(item,"agendaExcluir");
+      if(editing?.id===item.id) {form.hidden=true;editing=null;}
+      message.textContent="Agendamento excluído.";
+    });
+  }
   if(item.resume) {
     const {day,date,hotel,done,total,legacy}=item.resume;
     box.append(text("p",done+" de "+total+" noites confirmadas. Próxima: "+hotel+" · "+br(date)+"."));
@@ -75,11 +90,12 @@ function show(item) {
     box.append(text("p",states[run.state]+" · "+run.done+"/"+run.total+" noites por hotel"+(run.message?" · "+run.message:"")));
     if(run.state==="review") {
       const table=document.createElement("table"),header=table.createTHead().insertRow();
-      for(const value of ["Hotel","Noite","Categoria","Ocupados"]) header.append(text("th",value));
+      const ativos=c.canais ?? ["omnibees"];
+      for(const value of ["Hotel","Noite","Categoria",...ativos.map(k=>canais[k]+(k==="omnibees"?" · ocupados":" · disponíveis"))]) header.append(text("th",value));
       const body=table.createTBody();
       for(const night of run.preview) for(const row of night.rows) {
         const tr=body.insertRow();
-        for(const v of [night.hotel,br(night.date),row.room,row.quantity]) tr.insertCell().textContent=v;
+        for(const v of [night.hotel,br(night.date),row.room,...ativos.map(k=>k==="omnibees"?row.quantity:row[k] ?? "—")]) tr.insertCell().textContent=v;
       }
       box.append(table);button(box,"Aprovar esta prévia",()=>change(item,"agendaAprovar"));
     }

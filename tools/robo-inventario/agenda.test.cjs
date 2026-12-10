@@ -4,6 +4,23 @@ const {randomUUID}=require("node:crypto");
 const {period,schedule,configuration}=require("../../lib/inventario-agenda");
 const config={enabled:true,period:"month",days:[0,1,2,3,4,5,6],hotels:["SUEDS CABRALIA"],time:"00:00",mode:"review"};
 
+test("exclui somente um agendamento sem execução e na revisão exibida",async()=>{
+  const row={id:12,payload:{kind:"agenda_inventario",revision:"v1",run:null}};
+  const deps={query:()=>({eq(){return this;}}),one:async()=>row,
+    body:{id:12,revision:"v1",action:"agendaExcluir"}};
+  row.payload.run={state:"review"};
+  await assert.rejects(schedule(deps),/Encerre a execução/);
+  row.payload.run=null;
+  await assert.rejects(schedule({...deps,body:{...deps.body,revision:"antiga"}}),/mudou/);
+  await assert.rejects(schedule({...deps,update:async()=>null}),/mudou/);
+  assert.deepEqual(await schedule({...deps,update:async(current,changes)=>{
+    assert.equal(current,row);
+    assert.equal(changes.kind,"agenda_inventario_excluida");
+    assert.ok(Number.isFinite(Date.parse(changes.deletedAt)));
+    return current;
+  }}),{id:12,deleted:true});
+});
+
 test("usa o dia da semana e a virada do mês de Brasília",()=>{
   const c={...config,days:[6],time:"23:30"};
   assert.deepEqual(period(c,new Date("2026-11-01T02:45:00Z")),{day:"2026-10-31",start:"2026-10-31",end:"2026-10-31"});
@@ -103,4 +120,13 @@ test("retoma a execução antiga na primeira noite pendente e preserva o plano n
   assert.equal(restored.run.done,5);
   assert.equal((await act("agendaNoite")).night.date,end);
   assert.equal(calls.length,1);
+});
+
+test("valida os canais e preserva Omnibees nos agendamentos antigos",async()=>{
+  const {properties,validPeriod}=await import("../../public/inventario-regra.mjs");
+  const validar=c=>configuration(c,properties,validPeriod,"2026-12-01");
+  assert.deepEqual(validar(config).canais,["omnibees"]);
+  assert.deepEqual(validar({...config,canais:["juniper","cvc","juniper"]}).canais,["juniper","cvc"]);
+  for(const canais of [[],null,["outro"]]) assert.throws(()=>validar({...config,canais}),/canal/);
+  assert.throws(()=>validar({...config,canais:["juniper"],hotels:["SUEDS TRANCOSO"]}),/Trancoso/);
 });
