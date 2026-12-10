@@ -28,6 +28,19 @@ test("usa o dia da semana e a virada do mês de Brasília",()=>{
   assert.equal(period(c,new Date("2026-11-01T02:29:00Z")),null);
 });
 
+test("CVC recorrente começa na noite da execução e respeita horário, dias e vigência",async()=>{
+  const c={...config,period:"fixed",canais:["cvc"],days:[3,4,5],time:"06:00",start:"2026-12-09",end:"2027-12-31"};
+  const previsto=(day,time="09:00")=>period(c,new Date(day+"T"+time+":00Z"));
+  for(const day of [c.start,"2026-12-10",c.end]) assert.deepEqual(previsto(day),{day,start:day,end:c.end});
+  for(const day of ["2026-12-04","2026-12-12","2028-01-05"]) assert.equal(previsto(day),null);
+  assert.equal(previsto("2026-12-10","08:59"),null);
+  assert.equal(previsto("2026-12-10","10:00").start,"2026-12-10");
+  const {properties,validPeriod}=await import("../../public/inventario-regra.mjs");
+  assert.equal(configuration(c,properties,validPeriod,"2026-12-10").start,c.start);
+  assert.throws(()=>configuration(c,properties,validPeriod,"2028-01-01"));
+  assert.equal(period({...c,canais:["omnibees"]},new Date("2026-12-10T09:00:00Z")),null);
+});
+
 test("revisa, aprova, espera login, confere e registra uma única vez",async()=>{
   const rules=await import("../../public/inventario-regra.mjs");
   const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo"}).format(new Date());
