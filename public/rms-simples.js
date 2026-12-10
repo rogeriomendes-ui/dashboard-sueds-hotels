@@ -505,7 +505,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
         await load();
       };
       const tabs=el('simpleGroups');tabs.replaceChildren();
-      for(const label of [...groups,'Todos os grupos']) {const button=document.createElement('button');button.type='button';button.textContent=label;button.onclick=()=>{group=label;draw();};tabs.append(button);}
+      for(const label of [...groups,'Todos os grupos']) {const button=document.createElement('button');button.type='button';button.textContent=label;if(groups.includes(label))button.dataset.tariff=label.split(' ')[0];button.onclick=()=>{group=label;draw();};tabs.append(button);}
       const format=n=>Number.isFinite(n)?n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';
       async function saveNight(day,change){
         const result=await request('ajustar_noite',{hotel_id:hotel.id,date:day.date,

@@ -1,8 +1,11 @@
 .rms-channel-actions{display:flex;flex-wrap:wrap;gap:6px}
 .rms-channel-actions button:disabled{background:#e7f1f2;color:#506571;border-color:#beced0;cursor:not-allowed}
 #simpleGroups{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
-#simpleGroups button{background:white;color:#165b60;padding:6px 10px;font-size:13px}
-#simpleGroups button[aria-pressed=true]{background:#165b60;color:white}
+#simpleGroups [data-tariff=WEB]{--tint:#e5f0ff;--ink:#174f89}
+#simpleGroups [data-tariff=SITE]{--tint:#e4f5e9;--ink:#22613b}
+#simpleGroups [data-tariff=NET]{--tint:#f2eafe;--ink:#693d90}
+#simpleGroups button{background:var(--tint,white);color:var(--ink,#165b60);border-color:var(--ink,#829ba6);padding:6px 10px;font-size:13px}
+#simpleGroups button[aria-pressed=true]{background:var(--ink,#165b60);color:white;text-decoration:underline;text-underline-offset:2px}
 #simpleControls p{font-size:12px;color:#506571}
 #nights.simple-grid .channel-status{line-height:1.6}
 #deskhotelPreview{max-width:min(48rem,90vw);max-height:80vh;overflow:auto}
