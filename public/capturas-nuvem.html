@@ -15,6 +15,14 @@
       <p class="capture-status" role="status" aria-live="polite">Consultando…</p>
       <p class="capture-last">Última execução: consultando…</p><div class="capture-details"></div>
       <button class="primary-button" type="button" data-capture="deskhotel" disabled>Atualizar agora</button>
+      <button type="button" id="deskRenewStart">Renovar acesso ao DeskHotel</button>
+      <p id="deskRenewStatus" role="status" aria-live="polite"></p>
+      <div id="deskRenew" hidden>
+        <p><a id="deskRenewLink" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Abrir tela do DeskHotel na nuvem</a></p>
+        <p>O link é privado e expira em até 20 minutos. Digite a senha e o código somente na página do DeskHotel dentro dessa janela.</p>
+        <button type="button" id="deskRenewVerify">Já entrei. Verificar acesso</button>
+        <button type="button" id="deskRenewClose">Encerrar sem renovar</button>
+      </div>
     </article>
     <article class="users-panel capture-card" id="kpi">
       <h2>KPI Full</h2><p class="capture-schedule">Diariamente às 07:30, 13:30 e 18:30 · Brasília</p>
@@ -90,6 +98,6 @@
     </article>
     <p class="capture-note">As capturas continuam na nuvem mesmo que você feche esta página. Os dados são validados antes e conferidos depois da gravação. O status desta tela é atualizado automaticamente.</p>
   </section>
-</main><script src="/capturas-nuvem.js"></script><script src="/omnibees-inventory-card.js"></script><script src="/juniper-import-guard.js"></script><script src="/channel-capture-cards.js"></script></body></html>
+</main><script src="/capturas-nuvem.js"></script><script src="/deskhotel-access.js"></script><script src="/omnibees-inventory-card.js"></script><script src="/juniper-import-guard.js"></script><script src="/channel-capture-cards.js"></script></body></html>
 
 

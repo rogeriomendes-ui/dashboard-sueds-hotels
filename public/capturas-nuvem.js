@@ -27,6 +27,7 @@
     details.replaceChildren();
     function line(text) { const element = document.createElement('p'); element.textContent = text; details.append(element); }
     if (value.status === 'executando') line('Captura em andamento. O resultado será exibido ao concluir.');
+    else if (value.source === 'deskhotel' && value.status === 'falhou' && ['MANUAL_LOGIN_REQUIRED','LOGIN_REQUIRED'].includes(value.code)) line('O DeskHotel pediu um novo login na nuvem. Use Renovar acesso ao DeskHotel.');
     else if (value.status === 'falhou') line('A captura não foi concluída. Verifique o acesso ao sistema ou solicite uma conferência antes de tentar novamente.');
     else if (value.status === 'indisponivel') line('Não foi possível consultar o status. A página tentará novamente automaticamente.');
     else if (value.result) {

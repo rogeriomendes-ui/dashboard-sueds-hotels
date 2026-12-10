@@ -46,6 +46,7 @@ module.exports = async function api(req, res) {
   if (pathname === "/api/portal/inventario-pontual") return withPortalEnvironment(require("./portal/inventario-pontual"), "inventario")(req,res);
   if (pathname === "/api/portal/inventario-codex/recibo") return require("./portal/inventario-pontual").validarRecibo(req,res);
   if (pathname === "/api/portal/captures") return require("./portal/captures")(req, res);
+  if (pathname === "/api/portal/deskhotel-access") return require("./portal/deskhotel-access")(req, res);
   if (pathname === "/api/portal/omnibees-import") return require("./portal/omnibees-import")(req, res);
   if (pathname === "/api/portal/omnibees-inventory-import") return require("./portal/omnibees-inventory-import")(req, res);
   if (pathname === "/api/portal/integration-status-upload") return require("./portal/integration-status-upload")(req, res);
