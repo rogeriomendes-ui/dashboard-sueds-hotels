@@ -134,8 +134,8 @@ module.exports = async function inventory(req, res) {
       if (!Object.hasOwn(properties, hotel) || !validPeriod(start,end)) throw fail(400,"Escolha um hotel e um período válido.");
       const map = await inventoryOccupancy(start,end,hotel);
       const { linhasInventario } = await import("../../public/inventario-kpi.mjs");
-      const rows = linhasInventario(map.occupancy,await loadPercentuais());
-      const {issue,dates,skipped}=revisarPorNoite(rows,hotel,start,end);
+      const rows = linhasInventario(map.occupancy,await loadPercentuais(),canais);
+      const {issue,dates,skipped}=revisarPorNoite(rows,hotel,start,end,canais);
       let id = null;
       if (isAdmin && !issue && canais.includes("omnibees")) {
         const payload = { owner: user.id, revision: crypto.randomUUID(), state:"preview", hotel,start,end,rows,done:0,

@@ -77,6 +77,7 @@ function show(item) {
       message.textContent="Agendamento excluído.";
     });
   }
+  if(item.retryPreview) button(box,"Repetir prévia de hoje",()=>change(item,"agendaRepetirPrevia",{day:item.history[0].day}));
   if(item.resume) {
     const {day,date,hotel,done,total,legacy}=item.resume;
     box.append(text("p",done+" de "+total+" noites confirmadas. Próxima: "+hotel+" · "+br(date)+"."));

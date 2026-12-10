@@ -13,10 +13,13 @@ export function validPeriod(start, end) {
   return valid(start) && valid(end) && start <= end;
 }
 
-export function revisar(rows, hotel, start, end) {
+export function somenteStandardCvc(hotel,canais) {
+  return hotel==="SUEDS TRANCOSO" && canais?.length===1 && canais[0]==="cvc";
+}
+export function revisar(rows, hotel, start, end, canais) {
   const rooms = properties[hotel]?.rooms;
   if (!rooms) return "Mapeamento da propriedade ou das categorias pendente.";
-  const expected = new Set(Object.keys(rooms));
+  const expected = new Set(somenteStandardCvc(hotel,canais)?["STD"]:Object.keys(rooms));
   const seen = new Set();
   for (const r of rows) {
     const key = r.date + "/" + r.code;
@@ -34,7 +37,7 @@ export function revisar(rows, hotel, start, end) {
   return seen.size === nights * expected.size ? "" : "Cobertura incompleta do período.";
 }
 
-export function revisarPorNoite(rows,hotel,start,end) {
+export function revisarPorNoite(rows,hotel,start,end,canais) {
   const dates=[], skipped=[];
   if (!properties[hotel]?.rooms || rows.some(r=>r.hotel!==hotel || !validPeriod(r.date,r.date) || r.date<start || r.date>end))
     return {dates,skipped,issue:"Confira o hotel, o período e o mapeamento das categorias."};
@@ -47,7 +50,7 @@ export function revisarPorNoite(rows,hotel,start,end) {
     const date=new Date(time).toISOString().slice(0,10);
     const day=groups.get(date) || [];
     if (day.some(r=>r.status==="Conferir totais e categorias")) {skipped.push(date);continue;}
-    const issue=revisar(day,hotel,date,date);
+    const issue=revisar(day,hotel,date,date,canais);
     if (issue) return {dates,skipped,issue:issue+" Noite: "+date};
     dates.push(date);
   }

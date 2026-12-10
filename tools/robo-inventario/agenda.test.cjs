@@ -143,3 +143,15 @@ test("valida os canais e preserva Omnibees nos agendamentos antigos",async()=>{
   for(const canais of [[],null,["outro"]]) assert.throws(()=>validar({...config,canais}),/canal/);
   assert.throws(()=>validar({...config,canais:["juniper"],hotels:["SUEDS TRANCOSO"]}),/Trancoso/);
 });
+
+test("reabre apenas falha de prévia de hoje sem progresso e mantém o histórico",async()=>{
+  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo"}).format(new Date());
+  const h={day:today,state:"Falha na prévia",done:0};
+  const row={id:1,payload:{config,revision:"r1",lastDay:today,history:[h],run:null}};
+  const deps={query:()=>({eq(){return this}}),one:async()=>row,body:{id:1,revision:"r1",action:"agendaRepetirPrevia",day:today},
+    update:async(_,changes)=>{Object.assign(row.payload,changes);return row}};
+  await assert.rejects(schedule({...deps,body:{...deps.body,day:"2000-01-01"}}));
+  h.done=1;await assert.rejects(schedule(deps));h.done=0;
+  assert.equal((await schedule(deps)).due,true);assert.deepEqual(row.payload.history,[h]);
+  await assert.rejects(schedule(deps));
+});

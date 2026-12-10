@@ -64,3 +64,15 @@ test("confere a grade da noite e rejeita valores ambíguos",()=>{
   assert.deepEqual(parseGrade(grid,["Apartamento Standard"]).rows["Apartamento Standard"],{capacity:89,occupied:41,available:48});
   assert.throws(()=>parseGrade(grid.replace("48","47"),["Apartamento Standard"]));
 });
+
+test("CVC em Trancoso valida somente a Standard e mantém bloqueios da própria categoria",()=>{
+  const h="SUEDS TRANCOSO", canais=["cvc"], std={code:"STD",apartments:5,available:3};
+  const preview=(types,channels=canais)=>{
+    const rows=linhasInventario([{hotel:h,days:[{date,apartments:9,available:6,capturedAt:date+"T10:00:00Z",roomTypes:types}]}],undefined,channels);
+    return {rows,review:revisarPorNoite(rows,h,date,date,channels)};
+  };
+  const ok=preview([std,{code:"JNR",apartments:4,available:null}]);
+  assert.deepEqual(ok.rows.map(r=>r.code),["STD"]);assert.equal(ok.review.issue,"");
+  for(const types of [[],[std,std],[{...std,available:null}],[{...std,available:6}]]) assert.ok(preview(types).review.issue);
+  assert.ok(preview([std],["cvc","omnibees"]).review.issue);
+});

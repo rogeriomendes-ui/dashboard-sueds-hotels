@@ -1,21 +1,24 @@
+import {somenteStandardCvc} from "./inventario-regra.mjs";
 export const padrao = Object.freeze({omnibees:80,juniper:10,cvc:10});
 export function percentuaisValidos(p) {
   return !!p && Object.keys(padrao).every(k=>Number.isInteger(p[k]) && p[k]>=0 && p[k]<=100);
 }
-export function linhasInventario(occupancy, config=padrao) {
+export function linhasInventario(occupancy, config=padrao, canais) {
   if (!percentuaisValidos(config)) throw Error("Percentuais de inventário inválidos.");
   if (!Array.isArray(occupancy)) throw Error("Resposta do mapa de ocupação inválida.");
   const rows = [];
   for (const { hotel, days } of occupancy) {
     const percentuais=config.porHotel?.[hotel] ?? config;
     if (!percentuaisValidos(percentuais)) throw Error("Regra do hotel inválida.");
+    const somenteStd=somenteStandardCvc(hotel,canais);
     for (const day of days) {
-      const types = day.roomTypes || [];
+      const all = day.roomTypes || [];
+      const types = somenteStd ? all.filter(type=>type.code==="STD") : all;
       const codes = new Set(types.map(type => type.code));
       const complete = types.length > 0 && codes.size === types.length &&
         types.every(type => Number.isInteger(type.available) && Number.isSafeInteger(type.apartments) && type.apartments >= 0 &&
           type.available <= type.apartments) &&
-        types.reduce((sum, type) => sum + type.apartments, 0) === day.apartments;
+        (somenteStd || types.reduce((sum, type) => sum + type.apartments, 0) === day.apartments);
       const categoryAvailable = complete ? types.reduce((sum, type) => sum + type.available, 0) : null;
       const stamp = day.capturedAt || null;
       const status = !types.length ? "Sem captura por categoria" :
@@ -30,7 +33,7 @@ export function linhasInventario(occupancy, config=padrao) {
           targetAvailable: complete && stamp ? Math.floor(distributable * percentuais.omnibees / 100) : null,
           targetOccupied: complete && stamp ? type.apartments - Math.floor(distributable * percentuais.omnibees / 100) : null,
           capturedAt: stamp, status,
-          ...(complete && categoryAvailable !== day.available ? {categoryAvailable,hotelAvailable:day.available} : {}) });
+          ...(!somenteStd && complete && categoryAvailable !== day.available ? {categoryAvailable,hotelAvailable:day.available} : {}) });
       }
     }
   }
