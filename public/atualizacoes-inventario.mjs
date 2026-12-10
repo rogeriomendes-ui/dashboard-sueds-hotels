@@ -212,24 +212,47 @@ adopt.addEventListener("click",async () => {
 const last=sessionStorage.getItem("inventario.ultimo");
 const configForm=document.querySelector("#percentuais");
 const configStatus=document.querySelector("#config-estado");
-let savedPercentuais;
+const escopo=configForm.querySelector("#regra-hotel");
+const modo=configForm.querySelector("#regra-modo");
+const canaisConfig=["omnibees","juniper","cvc"];
+let savedPercentuais, podeEditar=false, salvando=false;
+function mostrarRegra(trocaHotel=true) {
+  const hotel=escopo.value;
+  const propria=savedPercentuais.porHotel?.[hotel];
+  if(trocaHotel) modo.value=propria ? "propria" : "geral";
+  document.querySelector("#regra-modo-label").hidden=!hotel;
+  const herda=hotel && modo.value==="geral";
+  const regra=(!herda && propria) || savedPercentuais;
+  for(const canal of canaisConfig) {
+    configForm.elements[canal].value=regra[canal];
+    configForm.elements[canal].disabled=!podeEditar || Boolean(herda);
+  }
+  escopo.disabled=salvando;
+  modo.disabled=!podeEditar || salvando;
+  configForm.querySelector("button").disabled=!podeEditar || salvando;
+}
+escopo.onchange=()=>{configStatus.textContent=""; mostrarRegra();};
+modo.onchange=()=>mostrarRegra(false);
 configForm.onsubmit=async event=>{
   event.preventDefault();
-  const values=Object.fromEntries([...new FormData(configForm)].map(([k,v])=>[k,Number(v)]));
-  const button=configForm.querySelector("button");
-  button.disabled=true;
+  const hotel=escopo.value;
+  const values=hotel && modo.value==="geral" ? null : Object.fromEntries(canaisConfig.map(k=>[k,Number(configForm.elements[k].value)]));
+  const anterior=hotel ? savedPercentuais.porHotel?.[hotel] ?? null : savedPercentuais;
+  salvando=true;
+  for(const control of configForm.elements) control.disabled=true;
   try {
-    savedPercentuais=await request(endpoint,{action:"salvarPercentuais",percentuais:values,anterior:savedPercentuais});
+    savedPercentuais=await request(endpoint,{action:"salvarPercentuais",hotel,percentuais:values,anterior});
     invalidate();
     configStatus.textContent="Percentuais salvos para novas prévias e execuções.";
   } catch(e) {configStatus.textContent=e.message;}
-  finally {button.disabled=false;}
+  finally {salvando=false; mostrarRegra();}
 };
-request(last ? endpoint : endpoint+"?retomar=inventario").then(({hotels,pendingId,percentuais,canSend})=>{
-  savedPercentuais=percentuais;
-  for(const [key,value] of Object.entries(percentuais)) configForm.elements[key].value=value;
+request(last ? endpoint : endpoint+"?retomar=inventario").then(({hotels,pendingId,percentuais,porHotel={},canSend})=>{
+  savedPercentuais={...percentuais,porHotel};
+  podeEditar=canSend;
+  for(const hotel of hotels) escopo.add(new Option(properties[hotel]?.name || hotel,hotel));
+  mostrarRegra();
   document.querySelector("#distribuicao").hidden=false;
-  for(const control of configForm.elements) control.disabled=!canSend;
   const group = document.querySelector("#hoteis");
   for (const hotel of hotels) {
     const label = document.createElement("label");

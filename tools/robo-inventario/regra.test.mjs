@@ -36,6 +36,18 @@ test("distribui o saldo de cada categoria pelos percentuais salvos",()=>{
   assert.throws(()=>linhasInventario(dados(),{...p,cvc:-1}));
   assert.equal(linhasInventario(dados(),{omnibees:0,juniper:0,cvc:0})[0].targetOccupied,89);
 });
+test("Trancoso pode usar 100% do KPI e voltar a seguir a regra geral",()=>{
+  const trancoso="SUEDS TRANCOSO";
+  const data=[...dados(),{...dados()[0],hotel:trancoso}];
+  const geral={omnibees:80,juniper:50,cvc:0};
+  const integral={omnibees:100,juniper:100,cvc:100};
+  const rows=linhasInventario(data,{...geral,porHotel:{[trancoso]:integral}});
+  const saldos=r=>[r.targetAvailable,r.juniper,r.cvc];
+  assert.deepEqual(saldos(rows[1]),[15,9,0]);
+  assert.deepEqual(saldos(rows[4]),[19,19,19]);
+  assert.equal(rows[4].percentualOmnibees,100);
+  assert.deepEqual(saldos(linhasInventario(data,{...geral,porHotel:{}})[4]),[15,9,0]);
+});
 test("31 de março do Plaza usa os saldos das categorias e sinaliza a diferença do hotel",()=>{
   const data=dados(),day=data[0].days[0];
   day.date="2027-03-31";

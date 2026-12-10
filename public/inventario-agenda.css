@@ -7,3 +7,6 @@
 #lista-agendas button {margin:4px}
 #lista-agendas table {border-collapse:collapse}
 #lista-agendas th,#lista-agendas td {padding:4px 8px;text-align:left}
+
+#percentuais {grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));align-items:end}
+#percentuais [hidden] {display:none}

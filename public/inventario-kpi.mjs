@@ -2,11 +2,13 @@ export const padrao = Object.freeze({omnibees:80,juniper:10,cvc:10});
 export function percentuaisValidos(p) {
   return !!p && Object.keys(padrao).every(k=>Number.isInteger(p[k]) && p[k]>=0 && p[k]<=100);
 }
-export function linhasInventario(occupancy, percentuais=padrao) {
-  if (!percentuaisValidos(percentuais)) throw Error("Percentuais de inventário inválidos.");
+export function linhasInventario(occupancy, config=padrao) {
+  if (!percentuaisValidos(config)) throw Error("Percentuais de inventário inválidos.");
   if (!Array.isArray(occupancy)) throw Error("Resposta do mapa de ocupação inválida.");
   const rows = [];
   for (const { hotel, days } of occupancy) {
+    const percentuais=config.porHotel?.[hotel] ?? config;
+    if (!percentuaisValidos(percentuais)) throw Error("Regra do hotel inválida.");
     for (const day of days) {
       const types = day.roomTypes || [];
       const codes = new Set(types.map(type => type.code));

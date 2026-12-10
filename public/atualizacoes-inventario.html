@@ -13,6 +13,8 @@
   <details id="distribuicao" hidden>
     <summary>Configurações de distribuição do inventário</summary>
     <form id="percentuais" class="filters">
+      <label>Aplicar a<select id="regra-hotel"><option value="">Regra geral para todos os hotéis</option></select></label>
+      <label id="regra-modo-label" hidden>Regra do hotel<select id="regra-modo"><option value="geral">Usar regra geral</option><option value="propria">Usar percentuais específicos</option></select></label>
       <label>Omnibees (%)<input name="omnibees" type="number" min="0" max="100" required></label>
       <label>Juniper (%)<input name="juniper" type="number" min="0" max="100" required></label>
       <label>CVC (%)<input name="cvc" type="number" min="0" max="100" required></label>
@@ -67,7 +69,7 @@
   <p id="agenda-estado" role="status"></p>
 </details>
 </main>
-<script type="module" src="/atualizacoes-inventario.mjs?v=181"></script>
+<script type="module" src="/atualizacoes-inventario.mjs?v=182"></script>
 <script type="module" src="/inventario-agenda.mjs"></script></body>
 </html>
 

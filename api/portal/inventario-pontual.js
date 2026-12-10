@@ -78,7 +78,8 @@ module.exports = async function inventory(req, res) {
         if (isAdmin && params.get("retomar") === "inventario")
           pending = await one(table().select("id").eq("source",source).eq("payload->>owner",user.id)
             .in("payload->>state",["assisted","codex_pendente","codex_ativo"]).order("id",{ascending:false}).limit(1));
-        return json(res,200,{ hotels:Object.keys(properties), canSend:isAdmin, percentuais:await loadPercentuais(), pendingId:pending?.id || null });
+        const {porHotel={},...percentuais}=await loadPercentuais();
+        return json(res,200,{ hotels:Object.keys(properties), canSend:isAdmin, percentuais, porHotel, pendingId:pending?.id || null });
       }
       const job = await one(query().eq("id",id).eq("payload->>owner",user.id));
       if (!job || job.payload.kind) throw fail(404,"Pedido não encontrado.");
@@ -105,12 +106,19 @@ module.exports = async function inventory(req, res) {
     }
     if (b?.action === "salvarPercentuais") {
       if (!isAdmin) throw fail(403,"Apenas administradores podem alterar a distribuição.");
-      if (!percentuaisValidos(b.percentuais)) throw fail(400,"Informe um percentual inteiro de 0 a 100 para cada canal.");
+      const hotel=b.hotel ?? "";
+      if (typeof hotel!=="string" || (hotel && !Object.hasOwn(properties,hotel))) throw fail(400,"Hotel inválido.");
+      const herdar=Boolean(hotel) && b.percentuais===null;
+      if (!herdar && !percentuaisValidos(b.percentuais)) throw fail(400,"Informe um percentual inteiro de 0 a 100 para cada canal.");
       const atual=await configRow();
       const anterior=atual?.payload.percentuais || padrao;
-      if (Object.keys(padrao).some(k=>anterior[k]!==b.anterior?.[k])) throw fail(409,"A distribuição mudou. Recarregue a página.");
-      const {omnibees,juniper,cvc}=b.percentuais;
-      const payload={percentuais:{omnibees,juniper,cvc},revision:crypto.randomUUID()};
+      const vigente=hotel ? anterior.porHotel?.[hotel] ?? null : anterior;
+      if (vigente ? Object.keys(padrao).some(k=>vigente[k]!==b.anterior?.[k]) : b.anterior!==null) throw fail(409,"A distribuição mudou. Recarregue a página.");
+      const porHotel={...anterior.porHotel};
+      const regra=herdar ? null : Object.fromEntries(Object.keys(padrao).map(k=>[k,b.percentuais[k]]));
+      if (hotel && herdar) delete porHotel[hotel];
+      else if (hotel) porHotel[hotel]=regra;
+      const payload={percentuais:{...(hotel ? anterior : regra),porHotel},revision:crypto.randomUUID()};
       const op=atual ? table().update({payload}).eq("id",atual.id).eq("payload->>revision",atual.payload.revision) :
         table().insert({source:configSource,period_month:"1970-01",period_date:writerSlot,payload});
       const saved=await op.select("id").maybeSingle();
