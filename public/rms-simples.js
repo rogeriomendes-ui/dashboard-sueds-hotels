@@ -488,7 +488,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
             observer.observe(progressStatus,{childList:true,characterData:true,subtree:true});
             const timer=setTimeout(()=>{
               if(live()){
-                msg.textContent='A extensão não confirmou o início deste lote. Confira se a versão 0.4.11 está ativa no Chrome, recarregue o painel e selecione o período novamente. '+summary;
+                msg.textContent='A extensão não confirmou o início deste lote. Confira se a versão 0.5.0 está ativa no Chrome, recarregue o painel e selecione o período novamente. '+summary;
                 next.disabled=false;
               }
               stopWaiting();
@@ -707,7 +707,7 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
             title.textContent=g;
             th.append(title,document.createTextNode(label));
             if(label==='Tarifa após flutuação'){
-              // A extensão Tarifas Sueds 0.4.11 identifica esta coluna pelo texto do último nó.
+              // A extensão Tarifas Sueds 0.5.0 identifica esta coluna pelo texto do último nó.
               const legacyLabel=document.createElement('span');
               legacyLabel.hidden=true;
               legacyLabel.textContent='Vigente após flutuação';
