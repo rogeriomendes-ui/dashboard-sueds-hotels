@@ -30,7 +30,10 @@ function handler(profile=getPortalProfile, run=service){
       }catch{return json(res,400,{error:'Solicitação inválida.'});}
       const result=await run(body.action,user.id,body.generation);
       return json(res,200,result);
-    }catch(e){return json(res,[409,410].includes(e.status)?e.status:503,{code:messages[e.code]?e.code:'UNAVAILABLE',error:messages[e.code]||'Não foi possível abrir ou acessar o navegador na nuvem. Tente novamente.'});}
+    }catch(e){
+      // No upstream bodies, URLs, environment values or operator inputs in logs.
+      if(![409,410].includes(e.status))console.warn('deskhotel-renewal',/^[A-Z_]{1,32}$/.test(e.stage||e.code||'')?(e.stage||e.code):'REQUEST',Number(e.response?.status)||0);
+      return json(res,[409,410].includes(e.status)?e.status:503,{code:messages[e.code]?e.code:'UNAVAILABLE',error:messages[e.code]||'Não foi possível abrir ou acessar o navegador na nuvem. Tente novamente.'});}
   };
 }
 module.exports=handler();module.exports.handler=handler;
