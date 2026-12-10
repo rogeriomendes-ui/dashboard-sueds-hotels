@@ -26,6 +26,14 @@
     const details = card.querySelector('.capture-details');
     details.replaceChildren();
     function line(text) { const element = document.createElement('p'); element.textContent = text; details.append(element); }
+    if(value.source==='deskhotel'){
+      for(const [key,title] of [['hotels','Reservas dos seis hotéis · API'],['experiences','Sued’s Experiências · painel'],['attendants','Atendimentos · painel']]){
+        const p=value.result?.parts?.[key];
+        const state=p?.status==='aguardando'?(value.status==='falhou'?'Não iniciou':'Aguardando'):labels[p?.status]||'Sem registro separado';
+        const stage={consulta:'consulta à API',painel:'leitura do painel',gravacao:'atualização da base'}[p?.stage];
+        line(title+' — '+state+(p?.status==='falhou'&&stage?' na '+stage:'')+(p?.finished?' · '+date(p.finished):''));
+      }
+    }
     if (value.status === 'executando') line('Captura em andamento. O resultado será exibido ao concluir.');
     else if (value.source === 'deskhotel' && value.status === 'falhou' && ['MANUAL_LOGIN_REQUIRED','LOGIN_REQUIRED'].includes(value.code)) line('O DeskHotel pediu um novo login na nuvem. Use Renovar acesso ao DeskHotel.');
     else if (value.status === 'falhou') line('A captura não foi concluída. Verifique o acesso ao sistema ou solicite uma conferência antes de tentar novamente.');
@@ -35,7 +43,7 @@
       line(`${number(result.found)} ${value.source === 'deskhotel' ? 'reservas capturadas' : 'linhas capturadas'}.`);
       if (value.source === 'deskhotel') {
         line(`${number(result.inserted)} incluídas · ${number(result.updatedStatus)} status alterados · ${number(result.updatedData)} registros corrigidos.`);
-        line(result.attendants ? 'Atendimentos conferidos.' : 'Atendimentos requerem conferência.');
+        if (!result.parts) line(result.attendants ? 'Atendimentos conferidos.' : 'Atendimentos requerem conferência.');
         if (result.pending) line(`${number(result.pending)} itens precisam de revisão.`);
       } else {
         for (const [name, target] of Object.entries(result.targets || {})) line(`${name}: ${number(target.inserted)} incluídas, ${number(target.canceled)} cancelamentos reconciliados.`);

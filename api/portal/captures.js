@@ -46,7 +46,10 @@ function safeStatus(source, value) {
     started: value.started || null, finished: value.finished || null,
     code: typeof value.code === 'string' && /^[A-Z_0-9]{1,70}$/.test(value.code) ? value.code : null,
     result: { found: count(result.found), inserted: count(result.inserted), updatedStatus: count(result.updatedStatus), updatedData: count(result.updatedData), pending: count(result.pending),
-      targets, attendants: result.attendants?.mode === 'gravado', occupancy: result.occupancy?.status === 'atualizado' || mapUpdatedLater, waitingForMap } };
+      ...(source==='deskhotel' && result.parts ? {parts:Object.fromEntries(['hotels','experiences','attendants'].map(k=>{
+        const p=result.parts[k]||{},states=['aguardando','executando','concluido','concluido-com-pendencias','falhou'];
+        return [k,{status:states.includes(p.status)?p.status:'indisponivel',stage:['consulta','painel','gravacao'].includes(p.stage)?p.stage:null,found:count(p.found),finished:Number.isFinite(Date.parse(p.finished))?new Date(p.finished).toISOString():null}];
+      }))}:{}), targets, attendants: result.attendants?.mode === 'gravado', occupancy: result.occupancy?.status === 'atualizado' || mapUpdatedLater, waitingForMap } };
 }
 async function readBody(req) {
   let body = req.body;
