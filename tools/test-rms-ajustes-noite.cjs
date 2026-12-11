@@ -52,3 +52,16 @@ test('permissão combina acesso RMS, papel e unidade',()=>{
   assert.ok(!canManage({...p,rms:false},'PLAZA'));assert.ok(!canManage({...p,roles:['vendedor']},'PLAZA'));
   assert.ok(canManage({...p,roles:['admin_geral']},'PREMIUM'));
 });
+test('ajuste após oferta conserva a tarifa vigente e pode ser restaurado isoladamente',()=>{
+  const day=fixture(440,39),group='SITE Café',room='standard';
+  const current=change(day,null,{action:'price',group,room,cents:44000});
+  const final=change(day,current,{action:'price',group,room,field:'proposed',cents:27990});
+  const result=effective(day,final);
+  assert.equal(result.tariffs[group].proposed[room],279.90);
+  assert.equal(result.tariffs[group].current[room],440);
+  assert.deepEqual(result.management.finalEdits[group][room],{cents:27990,who:'Gestora',at});
+  assert.equal(result.tariffs[group].proposed.luxo,180);
+  const restored=change(day,final,{action:'auto',group,room,field:'proposed'});
+  assert.deepEqual(effective(day,restored).tariffs,effective(day,current).tariffs);
+  assert.deepEqual(restored.estado.edits,current.estado.edits);
+});

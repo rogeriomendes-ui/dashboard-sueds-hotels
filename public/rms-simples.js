@@ -513,21 +513,23 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
         Object.assign(day,result);
         if(isCurrent())draw();
       }
-      function editRate(day,g,room,label){
+      function editRate(day,g,room,label,field){
         const modal=el('rmsRateEdit'),input=el('rmsRateValue'),form=el('rmsRateForm');
         const auto=el('rmsRateAuto'),cancel=el('rmsRateCancel'),status=el('rmsRateMessage');
-        const edit=day.management?.edits?.[g]?.[room];
+        const finalRate=field==='proposed';
+        const edit=day.management?.[finalRate?'finalEdits':'edits']?.[g]?.[room];
+        el('rmsRateTitle').textContent=finalRate?'Editar tarifa após oferta':'Editar tarifa após flutuação';
         el('rmsRateContext').textContent=[hotel.name,day.date.split('-').reverse().join('/'),g,label].join(' · ');
         const stamp=edit&&new Date(edit.at).toLocaleString('pt-BR',{timeZone:'America/Bahia'});
         el('rmsRateAudit').textContent=edit?'Última edição por '+edit.who+' em '+stamp+' (Bahia).':'';
-        input.value=day.tariffs[g].current[room].toFixed(2).replace('.',',');
+        input.value=day.tariffs[g][field][room].toFixed(2).replace('.',',');
         status.textContent='';auto.hidden=!edit;cancel.onclick=()=>modal.close();
         let busy=false;
         modal.oncancel=e=>{if(busy)e.preventDefault();};
         async function commit(change){
           if(busy||!isCurrent())return;
           busy=true;for(const b of form.querySelectorAll('button,input'))b.disabled=true;
-          try{await saveNight(day,{group:g,room,...change});modal.close();}
+          try{await saveNight(day,{group:g,room,field,...change});modal.close();}
           catch(e){status.textContent=e.message;}
           finally{busy=false;for(const b of form.querySelectorAll('button,input'))b.disabled=false;}
         }
@@ -565,9 +567,9 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
             const action=document.createElement('span');
             if(values[key]>0){
               const button=document.createElement('button');button.type='button';button.className='rate-pencil';
-              button.textContent='✎';button.title='Editar '+editable.group+' · '+label.textContent+' · '+editable.day.date;
+              button.textContent='✎';button.title=(editable.field==='proposed'?'Editar tarifa após oferta':'Editar tarifa após flutuação')+' · '+editable.group+' · '+label.textContent+' · '+editable.day.date;
               button.setAttribute('aria-label',button.title);
-              button.onclick=()=>editRate(editable.day,editable.group,key,label.textContent);
+              button.onclick=()=>editRate(editable.day,editable.group,key,label.textContent,editable.field);
               action.append(button);
             }
             prices.append(action);
@@ -763,12 +765,12 @@ const RmsSimple = ((compareLevel,derivePrice,trancosoRules) => {
             fluctuationCell.classList.add('simple-reason');
             if(typeof n.levelLabel==='object') renderPrices(fluctuationCell,n.levelLabel,String);
             else fluctuationCell.textContent=n.levelLabel;
-            renderPrices(tr.insertCell(),n.current,format,published?.canManage?{day,group:g}:null);
+            renderPrices(tr.insertCell(),n.current,format,published?.canManage?{day,group:g,field:'current'}:null);
             const offerCell=tr.insertCell();
             offerCell.classList.add('simple-reason');
             if(typeof n.offer==='object') renderPrices(offerCell,n.offer,String);
             else offerCell.textContent=n.offer;
-            renderPrices(tr.insertCell(),n.proposed);
+            renderPrices(tr.insertCell(),n.proposed,format,published?.canManage?{day,group:g,field:'proposed'}:null);
           }
           for (const channel of channels) {
             const cell = tr.insertCell();
