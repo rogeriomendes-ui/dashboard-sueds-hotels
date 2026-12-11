@@ -24,7 +24,10 @@ async function loadSnapshot() {
     headers: { apikey: secret, Authorization: 'Bearer ' + secret }, signal: AbortSignal.timeout(20000)
   });
   if (!response.ok) throw new Error('A base de conferência está indisponível. Tente novamente.');
-  return (await response.json())[0]?.payload || null;
+  const snapshot = (await response.json())[0]?.payload;
+  if (!snapshot) return null;
+  const { compareCurrent, currentKpi } = require('../../lib/integration-current-kpi');
+  return compareCurrent(snapshot, await currentKpi(snapshot));
 }
 function handler({ profile = getPortalProfile, load = loadSnapshot, loadFound: readFound = loadFound, saveFound: writeFound = saveFound } = {}) {
   return async (req, res) => {

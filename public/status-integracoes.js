@@ -60,7 +60,7 @@
         }
         if (c.partial) card.append(el('p', 'Captura cobre apenas parte do período solicitado.'));
         card.append(el('p', 'Captura ' + c.name + ': ' + time(c.capturedAt)));
-        card.append(el('p', 'Captura KPI comparada: ' + time(data.kpi?.capturedAt)));
+        if (c.comparedKpiAt) card.append(el('p', 'Captura KPI comparada: ' + time(c.comparedKpiAt)));
         card.append(el('p', 'Horários de Brasília'));
         const button = el('button', c.missing ? 'Conferir não localizadas' : 'Conferir reservas', 'button button-quiet'); button.type = 'button';
         button.addEventListener('click', async () => { $('source').value = c.source; $('situation').value = c.missing ? 'missing' : 'all'; page = 1; await load(); $('detailsTitle').focus(); }); card.append(button); $('cards').append(card);
