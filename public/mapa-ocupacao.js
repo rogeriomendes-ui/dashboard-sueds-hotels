@@ -31,7 +31,11 @@
   }
 
   function render(hotels) {
-    hotels = hotels.map((item) => ({ ...item, days: (item.days || []).filter(matchesAvailability) })).filter((item) => item.days.length);
+    hotels = hotels.map(item => {
+      const days = item.days || [];
+      const codes = new Set(days.flatMap(day => (day.roomTypes || []).map(type => type.code)));
+      return { ...item, standardOnly: codes.size === 1 && codes.has('STD'), days: days.filter(matchesAvailability) };
+    }).filter(item => item.days.length);
     if (!hotels.length || !hotels.some((item) => item.days?.some((day) => day.available != null || day.channels?.omnibees || day.channels?.juniper || day.channels?.cvc))) { map.textContent = availabilityFilters.some(input => input.checked) ? 'Nenhuma data atende aos filtros selecionados.' : 'Sem dados de ocupação do KPI para este período.'; return; }
     map.innerHTML = hotels.map((item) => {
       const days = item.days || [];
@@ -102,7 +106,7 @@
         }
         return { rooms };
       });
-      const summaryCategories = ['Luxo', 'Standard', 'Suíte Master'];
+      const summaryCategories = hotels[index].standardOnly ? ['Standard'] : ['Luxo', 'Standard', 'Suíte Master'];
       for (const [source, label] of [['omnibees', 'Omnibees'], ['juniper', 'Azul / Juniper'], ['cvc', 'Inventário · CVC']]) {
         const tr = document.createElement('tr'); tr.className = source === 'omnibees' ? 'channel-row channel-first' : 'channel-row';
         const th = document.createElement('th'); th.className = 'occupancy-row-label'; th.textContent = source === 'cvc' && singleRoom ? label + ' · ' + singleRoom : label; tr.append(th);
@@ -201,6 +205,7 @@
         for (const category of categories) {
           const roomName = category.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim().replace(/^APARTAMENTO\s+/, '');
           const code = roomAliases.get(roomName) || roomName;
+          if (hotels[index].standardOnly && code !== 'STD') continue;
           const row = tbody.insertRow();
           row.hidden = !summary;
           row.className = 'channel-row cvc-rate-room';
