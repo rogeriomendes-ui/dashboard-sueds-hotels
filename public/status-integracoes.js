@@ -70,7 +70,7 @@
       $('rows').replaceChildren();
       for (const r of data.details) {
         const tr = document.createElement('tr');
-        const cells = [[r.sourceName, r.hotel], [r.code, [r.status, r.lineStatus].filter(Boolean).join(' / ')], [r.guest], [date(r.saleDate)], [date(r.checkin), date(r.checkout)], [r.numberMismatch ? 'Encontrada por nome e datas · número diferente' : labels[r.situation], r.matches.map(m => `${m.code}${m.locator ? ' · Localizador: ' + m.locator : ''} · ${m.status}`).join('; ')]];
+        const cells = [[r.sourceName, r.hotel], [r.code, [r.status, r.lineStatus].filter(Boolean).join(' / ')], [r.guest], [date(r.saleDate)], [date(r.checkin), date(r.checkout)], [r.numberMismatch ? 'Encontrada por nome e datas · número diferente' : r.stayResult === 'transfer' && r.situation === 'matched' ? 'Localizada no destino · ' + r.matches[0].hotel : labels[r.situation], r.matches.map(m => `${m.code}${m.locator ? ' · Localizador: ' + m.locator : ''} · ${m.status}${r.stayResult === 'checkout' ? ' · Saída ' + date(m.checkout) : r.stayResult === 'transfer' ? ' · ' + m.hotel : ''}`).join('; ')]];
         for (const values of cells) { const td = el('td', values[0]); if (values[1]) td.append(el('small', values[1])); tr.append(td); }
         const action = document.createElement('td');
         if (r.situation === 'manual_cancelled') {
