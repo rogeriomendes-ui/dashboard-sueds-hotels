@@ -22,7 +22,8 @@ test('check-out exige hotel, localizador e saída coincidentes e deduplica as li
     assert.deepEqual(compare([out],true,source),[]);
   }
 });
-test('transferência exige saída na origem e localizador ativo em um único destino',()=>{
+test('transferência exige saída na origem e localizador ativo em um único destino', t => {
+  t.mock.timers.enable({apis:['Date'], now:Date.parse(meta.capturedAt)});
   const [r]=compare([transfer,active]);
   assert.equal(r.situation,'matched'); assert.equal(r.stayResult,'transfer'); assert.equal(r.matches[0].hotel,destination);
   for(const rows of [[active],[transfer,{...active,status:'Check out'}],[transfer,{...active,locator:'XYZ'}],[transfer,active,{...active,hotel:'SUEDS CABRALIA'}]]) assert.equal(compare(rows)[0].situation,'review');

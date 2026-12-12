@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id), form = $('filters');
   const num = n => Number(n || 0).toLocaleString('pt-BR');
   const date = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d.split('-').reverse().join('/') : d || '—';
-  const time = d => d ? new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : 'Sem captura';
+  const time = d => Number.isFinite(Date.parse(d)) ? new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : 'Sem captura';
   const captureDate = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' });
   const captureTime = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const el = (tag, text, className) => { const n = document.createElement(tag); n.textContent = text; if (className) n.className = className; return n; };
@@ -28,9 +28,14 @@
       const hotel = form.elements.hotel.value;
       form.elements.hotel.replaceChildren(new Option('Todos os hotéis', ''), ...data.hotels.map(h => new Option(h, h))); form.elements.hotel.value = hotel;
       const { missing, uncovered, review, confirmed, differentNumber } = data.summary;
-      $('alert').className = 'integration-alert' + (!missing && !uncovered && !review && !data.summary.cancellation_pending && confirmed ? ' good' : '');
-      $('alert').replaceChildren(el('div', missing ? `${num(missing)} reservas confirmadas não localizadas no KPI` : confirmed && !uncovered && !review ? 'Todas as reservas confirmadas comparadas foram localizadas no KPI' : 'Consulte a cobertura e as pendências das capturas'));
-      $('alert').append(el('small', `${num(confirmed)} confirmadas nas fontes · ${num(uncovered)} sem cobertura KPI · ${num(review)} para revisão. Totais somados por canal.`));
+      const pending = data.channels.filter(c => c.pendingKpi);
+      const waiting = 'Aguardando nova captura do KPI para conferência.';
+      const hasResults = data.channels.some(c => c.available && !c.pendingKpi);
+      const waitingOnly = data.filters.source ? pending.some(c => c.source === data.filters.source) : pending.length > 0 && !hasResults;
+      $('alert').className = 'integration-alert' + (!pending.length && !missing && !uncovered && !review && !data.summary.cancellation_pending && confirmed ? ' good' : '');
+      $('alert').replaceChildren(el('div', missing ? `${num(missing)} reservas confirmadas não localizadas no KPI` : !pending.length && confirmed && !uncovered && !review ? 'Todas as reservas confirmadas comparadas foram localizadas no KPI' : 'Consulte a cobertura e as pendências das capturas'));
+      if (pending.length) $('alert').append(el('div', pending.map(c => c.name).join(', ') + ' — ' + waiting));
+      if (hasResults) $('alert').append(el('small', `${num(confirmed)} confirmadas nos canais conferidos · ${num(uncovered)} sem cobertura KPI · ${num(review)} para revisão. Totais somados por canal.`));
       if (data.summary.cancellation_pending) $('alert').append(el('div', `${num(data.summary.cancellation_pending)} canceladas no canal e ainda ativas no KPI — conferir cancelamento.`));
       if (differentNumber) $('alert').append(el('div', `${num(differentNumber)} encontradas por nome e datas iguais, com número da reserva diferente.`));
       if (data.summary.manualFound) $('alert').append(el('div', `Marcações Achei por conferência manual: ${num(data.summary.manualFound)}.`));
@@ -45,7 +50,15 @@
         heading.append(el('h2', c.name), el('p', `Última atualização: ${updated}`, 'integration-card-updated'));
         card.append(heading);
         if (!c.available) { card.append(el('p', 'Aguardando captura completa')); $('cards').append(card); continue; }
-        card.append(el('p', `Cobertura: ${date(c.from)} a ${date(c.to)}`), el('div', num(c.confirmed), 'integration-count'), el('p', 'reservas confirmadas no período filtrado'));
+        card.append(el('p', `Cobertura: ${date(c.from)} a ${date(c.to)}`));
+        if (c.pendingKpi) {
+          card.append(el('p', 'Pendente', 'integration-result'), el('p', waiting),
+            el('p', 'Captura ' + c.name + ': ' + time(c.capturedAt)),
+            el('p', 'Última captura do KPI: ' + time(data.kpi?.capturedAt)), el('p', 'Horários de Brasília'));
+          $('cards').append(card);
+          continue;
+        }
+        card.append(el('div', num(c.confirmed), 'integration-count'), el('p', 'reservas confirmadas no período filtrado'));
         const clean = c.confirmed > 0 && !c.missing && !c.uncovered && !c.review;
         card.append(el('p', c.missing ? `${num(c.missing)} não localizadas no KPI` : clean ? 'Todas localizadas no KPI' : c.confirmed ? 'Há reservas sem conclusão' : 'Sem confirmadas no período', 'integration-result' + (clean ? ' good' : '')));
         card.append(el('p', `${num(c.matched)} localizadas · ${num(c.uncovered)} sem cobertura · ${num(c.review)} revisar`));
@@ -66,7 +79,7 @@
         button.addEventListener('click', async () => { $('source').value = c.source; $('situation').value = c.missing ? 'missing' : 'all'; page = 1; await load(); $('detailsTitle').focus(); }); card.append(button); $('cards').append(card);
       }
       $('coverage').textContent = data.kpi ? `KPI capturado em ${time(data.kpi.capturedAt)} · Base venda de ${date(data.kpi.from)} a ${date(data.kpi.to)}. Hotéis: ${data.kpi.hotels.join(', ')}. Azul não disponibiliza Trancoso nesta conta.` : 'Aguardando uma captura completa do KPI. Não há conclusão de integração sem essa base.';
-      $('detailsTitle').textContent = $('situation').value === 'all' ? 'Reservas conferidas' : $('situation').selectedOptions[0].textContent;
+      $('detailsTitle').textContent = waitingOnly ? 'Conferência pendente' : $('situation').value === 'all' ? 'Reservas conferidas' : $('situation').selectedOptions[0].textContent;
       $('rows').replaceChildren();
       for (const r of data.details) {
         const tr = document.createElement('tr');
@@ -109,6 +122,8 @@
         tr.append(action); $('rows').append(tr);
       }
       $('empty').hidden = data.details.length > 0;
+      $('empty').textContent = waitingOnly ? waiting : 'Nenhuma reserva para estes filtros.';
+      $('pageInfo').hidden = waitingOnly;
       $('pageInfo').textContent = `${num(data.totalDetails)} reservas · Página ${page} de ${Math.max(1, Math.ceil(data.totalDetails / data.pageSize))}`;
       $('previous').disabled = page <= 1; $('next').disabled = page * data.pageSize >= data.totalDetails;
     } catch (error) { if (current !== request) return; $('message').textContent = error.message; $('message').className = 'notice notice-error'; $('stamp').textContent = 'Consulta indisponível'; }
