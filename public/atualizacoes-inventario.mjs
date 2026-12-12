@@ -7,6 +7,62 @@ const viewCodex = document.querySelector("#ver-codex");
 const adopt = document.querySelector("#assumir");
 const status = document.querySelector("#estado");
 const progress = document.querySelector("#andamento");
+const contagem=document.querySelector("#contagem-inventario");
+const barra=contagem.querySelector("progress");
+let execucao;
+function contar(plans) {
+  const canais=plans.canais;
+  const noites=new Map();
+  let omni=0, juniper=0, cvc=0;
+  const rows=[];
+  for(const plan of plans) {
+    const datas=new Set(plan.dates);
+    for(const row of plan.rows.filter(r=>datas.has(r.date)).sort((a,b)=>a.date.localeCompare(b.date))) {
+      if(canais.includes("omnibees")) {
+        const chave=plan.id+"/"+row.date;
+        if(!noites.has(chave)) noites.set(chave,omni);
+        omni++;
+      }
+      if(canais.includes("juniper") && hoteisJuniper.has(plan.hotel) && row.code==="STD") juniper++;
+      if(canais.includes("cvc")) rows.push(row);
+    }
+  }
+  if(rows.length) {
+    delete contagem.dataset.cvc;
+    contagem.dispatchEvent(new CustomEvent("inventario-contar-cvc",{detail:JSON.stringify(rows)}));
+    if(!contagem.dataset.cvc) return null;
+    cvc=Number(contagem.dataset.cvc);
+  }
+  return {noites,omni,total:omni+juniper+cvc,detalhes:[
+    omni && "Omnibees: "+omni,juniper && "Juniper: "+juniper,cvc && "CVC: "+cvc
+  ].filter(Boolean).join(" · ")};
+}
+function mostrarContagem(plano,feitos) {
+  contagem.hidden=!plano?.total;
+  if(contagem.hidden) return;
+  barra.hidden=feitos===undefined;
+  barra.max=plano.total;
+  barra.value=feitos ?? 0;
+  contagem.querySelector("strong").textContent=barra.hidden ? "Alterações previstas: "+plano.total :
+    "Andamento: "+barra.value+" de "+plano.total;
+  contagem.querySelector("span").textContent=plano.detalhes;
+}
+function iniciarContagem(plans) {
+  execucao=plans?.contagem;
+  mostrarContagem(execucao,0);
+}
+contagem.addEventListener("inventario-avanco",event=>{
+  if(!execucao) return;
+  const {id,date,quantidade,fim,cancelado}=JSON.parse(event.detail);
+  if(cancelado) { execucao=null; return; }
+  const inicio=date ? execucao.noites.get(id+"/"+date) : execucao.omni;
+  if(fim) {
+    mostrarContagem(execucao,execucao.total);
+    execucao=null;
+  } else if(Number.isInteger(inicio) && Number.isInteger(quantidade)) {
+    mostrarContagem(execucao,Math.max(barra.value,inicio+quantidade));
+  }
+});
 const endpoint = "/api/portal/inventario-pontual";
 const hoteisJuniper=new Set(["SUEDS PLAZA","SUEDS CABRALIA","SUEDS PREMIUM","SUEDS SEGUNDO SOL"]);
 const today = new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo"}).format(new Date());
@@ -21,6 +77,7 @@ async function request(url, data) {
   return value;
 }
 function invalidate() {
+  if(!execucao) contagem.hidden=true;
   version++;
   preview = null;
   codex.hidden = true;
@@ -113,6 +170,9 @@ form.addEventListener("submit",async event => {
     }
     if(canais.includes("cvc")) status.textContent+="Hotéis prontos na CVC: "+preview.map(p=>p.hotel).join(", ")+". ";
     preview.canais=etapas;
+    preview.contagem=contar(preview);
+    if(!execucao) mostrarContagem(preview.contagem);
+    if(preview.length && !preview.contagem) status.textContent+="Atualize a extensão para ver a contagem da CVC.";
   } catch (e) { if(current===version) status.textContent=e.message; }
 });
 async function track(id) {
@@ -162,6 +222,7 @@ async function abrirNaExtensao(id,plans) {
       progress.textContent="";
       viewCodex.hidden=retryCodex.hidden=adopt.hidden=true;
       sessionStorage.setItem("inventario.canais",JSON.stringify(lote));
+      iniciarContagem(plans);
       document.dispatchEvent(new Event("inventario-iniciar-canais"));
       codex.hidden=true;
       return;
@@ -187,6 +248,7 @@ async function abrirNaExtensao(id,plans) {
     frame.title="Execução do pedido "+job.id;
     frame.style.cssText="position:absolute;left:-10000px;width:800px;height:600px;border:0;pointer-events:none";
     frame.src=destino;
+    iniciarContagem(plans);
     document.body.append(frame);
     status.textContent="Pedido "+job.id+" confirmado. Mantenha esta tela aberta durante a atualização.";
   } catch(e) {
